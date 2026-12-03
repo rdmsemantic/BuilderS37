@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Visor 3D — Calle Santutxu 37, 5º E (Bilbao)</title>
+<style>
+  :root {
+    --panel-bg: rgba(18, 20, 26, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.10);
+    --accent: #d8b06a;
+    --text: #eae8e2;
+    --muted: #9a968c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; background: #14151a; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  #hud {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    width: 268px;
+    color: var(--text);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+    user-select: none;
+    font-size: 13px;
+  }
+  #hud header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    cursor: pointer;
+  }
+  #hud header h1 { font-size: 13px; margin: 0; font-weight: 600; letter-spacing: 0.2px; }
+  #hud header .sub { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+  #hud header button {
+    background: none; border: none; color: var(--muted); font-size: 16px;
+    cursor: pointer; padding: 0 2px; line-height: 1;
+  }
+  #panel-body { padding: 2px 12px 12px; }
+  #panel-body.collapsed { display: none; }
+
+  .section { margin-top: 10px; }
+  .section > .label {
+    display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;
+    color: var(--muted); margin-bottom: 6px;
+  }
+  .btn {
+    display: inline-block; width: 100%; text-align: left;
+    background: rgba(255,255,255,0.06); color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 7px;
+    padding: 7px 10px; margin: 2px 0; cursor: pointer; font-size: 12.5px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn.active { border-color: var(--accent); color: var(--accent); }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .btn-grid .btn { margin: 0; font-size: 11.5px; padding: 6px 8px; }
+
+  label.toggle {
+    display: flex; align-items: center; gap: 8px; padding: 5px 2px; cursor: pointer;
+    color: var(--text); font-size: 12.5px;
+  }
+  label.toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+  #measure-result {
+    margin-top: 6px; padding: 8px 10px; border-radius: 7px;
+    background: rgba(0,0,0,0.25); font-variant-numeric: tabular-nums; font-size: 13px; min-height: 20px;
+  }
+  #measure-result b { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 10.5px; line-height: 1.5; margin-top: 10px; }
+  .key { display: inline-block; border: 1px solid var(--panel-border); border-radius: 4px; padding: 0 4px; font-size: 9.5px; }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="hud">
+    <header id="hud-header" title="Plegar/desplegar">
+      <div>
+        <h1>Santutxu 37 · 5º E</h1>
+        <div class="sub">Ref. Catastral 020-1422-01001-0030</div>
+      </div>
+      <button id="collapse-btn">–</button>
+    </header>
+    <div id="panel-body">
+
+      <div class="section">
+        <span class="label">Modo de navegación</span>
+        <button id="mode-btn" class="btn active">Órbita (perspectiva / cenital)</button>
+      </div>
+
+      <div class="section">
+        <span class="label">Cámaras rápidas</span>
+        <div class="btn-grid">
+          <button class="btn cam" data-cam="planta">Planta general</button>
+          <button class="btn cam" data-cam="salita">Salita · balcón</button>
+          <button class="btn cam" data-cam="estudio">Estudio</button>
+          <button class="btn cam" data-cam="hab2">Habitación 2</button>
+          <button class="btn cam" data-cam="cocina">Cocina</button>
+          <button class="btn cam" data-cam="bano">Baño</button>
+          <button class="btn cam" data-cam="dorm">Dormitorio ppal.</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <span class="label">Capas</span>
+        <label class="toggle"><input type="checkbox" id="t-muros" checked> Muros exteriores</label>
+        <label class="toggle"><input type="checkbox" id="t-tabiques" checked> Tabiques interiores</label>
+        <label class="toggle"><input type="checkbox" id="t-etiquetas"> Etiquetas de estancias</label>
+        <label class="toggle"><input type="checkbox" id="t-mobiliario" checked> Mobiliario de referencia</label>
+        <label class="toggle"><input type="checkbox" id="t-puertas" checked> Puertas</label>
+      </div>
+
+      <div class="section">
+        <span class="label">Regla de medición</span>
+        <button id="measure-btn" class="btn">Medir: clic en 2 puntos</button>
+        <button id="measure-clear" class="btn">Borrar mediciones</button>
+        <div id="measure-result">Haz clic en dos puntos del suelo o paredes.</div>
+      </div>
+
+      <div class="hint">
+        <span class="key">W A S D</span> / <span class="key">←↑↓→</span> moverse en paseo ·
+        <span class="key">ratón</span> mirar · <span class="key">Esc</span> soltar ratón ·
+        rueda para zoom (órbita)
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
