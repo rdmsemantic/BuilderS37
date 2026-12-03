@@ -845,7 +845,12 @@ function buildKitchen() {
   // ---- Muebles altos ----
   box(250.5, 55, 33, blanc, { x: 505.25, y: 202.5, z: 884.5, rough: 0.3 }); // norte
   box(33, 55, 101.5, blanc, { x: 614, y: 202.5, z: 951.75, rough: 0.3 });   // este
-  box(60, 25, 45, acero, { x: 520, y: 162.5, z: 890.5, rough: 0.35 });      // campana
+  // Campana extractora de 90 cm (cubre la placa de 60)
+  box(90, 22, 50, acero, { x: 520, y: 164, z: 892.5, rough: 0.35 });        // cuerpo
+  box(92, 3, 52, '#9aa0a4', { x: 520, y: 151.5, z: 892.5, rough: 0.4 });    // ribete
+  box(70, 1.5, 32, '#6f7579', { x: 520, y: 150, z: 892.5, rough: 0.5 });    // filtro
+  box(6, 1, 6, '#ffe2b0', { x: 500, y: 149.2, z: 892.5, rough: 0.4 });      // luces
+  box(6, 1, 6, '#ffe2b0', { x: 540, y: 149.2, z: 892.5, rough: 0.4 });
   for (const x of [460, 560]) box(1, 55, 1, '#dad8d2', { x, y: 202.5, z: 901.2 });
 
   // Salpicadero (90-150)
@@ -896,6 +901,42 @@ function buildKitchen() {
   chair(420, 1112.5, -1);
   chair(490, 1052.5, 1);   // lado este
   chair(490, 1112.5, 1);
+
+  // ---- Pequeños electrodomésticos (encimera norte, al oeste de la placa) ----
+  // Freidora de aire
+  box(30, 34, 34, '#33363a', { x: 401, y: 107, z: 897, rough: 0.45 });
+  box(26, 2, 30, '#4a4e53', { x: 401, y: 125, z: 897, rough: 0.35 });
+  box(24, 15, 1.5, '#22252a', { x: 401, y: 99, z: 914.2, rough: 0.4 });
+  box(14, 3, 2, '#8a9096', { x: 401, y: 106, z: 916, rough: 0.3 });
+  box(10, 4, 0.5, '#1a1c1f', { x: 401, y: 118, z: 914.3 });
+
+  // Cafetera tipo Dolce Gusto
+  box(20, 6, 30, '#26292d', { x: 436, y: 93, z: 897, rough: 0.4 });
+  box(20, 28, 8, '#2e3237', { x: 436, y: 110, z: 908, rough: 0.4 });
+  box(16, 7, 14, '#3a3f45', { x: 436, y: 120.5, z: 895, rough: 0.35 });
+  box(14, 1.5, 10, '#4a4e53', { x: 436, y: 97, z: 895, rough: 0.4 });
+  box(3, 6, 3, '#8a9096', { x: 436, y: 114, z: 895, rough: 0.3 });
+
+  // Tostadora
+  box(30, 16, 18, '#e2e5e8', { x: 467, y: 98, z: 893, rough: 0.4 });
+  box(28, 1, 16, '#c9cdd0', { x: 467, y: 90.5, z: 893, rough: 0.4 });
+  box(20, 0.6, 3, '#3a3d42', { x: 467, y: 106.3, z: 889 });
+  box(20, 0.6, 3, '#3a3d42', { x: 467, y: 106.3, z: 897 });
+  box(2, 6, 2, '#3a3d42', { x: 482.5, y: 101, z: 893, rough: 0.4 });
+
+  // ---- Enchufes en la pared ----
+  // Pared norte
+  for (const sx of [385, 440, 600]) {
+    box(8, 8, 1.5, '#f7f6f2', { x: sx, y: 130, z: 869.3, rough: 0.4 });
+    box(2.5, 2.5, 0.6, '#3a3d42', { x: sx - 2.2, y: 130.5, z: 870.2 });
+    box(2.5, 2.5, 0.6, '#3a3d42', { x: sx + 2.2, y: 130.5, z: 870.2 });
+  }
+  // Pared este (tramos de pared a ambos lados de la ventana)
+  for (const sz of [970, 1125]) {
+    box(1.5, 8, 8, '#f7f6f2', { x: 629.1, y: 130, z: sz, rough: 0.4 });
+    box(0.6, 2.5, 2.5, '#3a3d42', { x: 628.2, y: 130.5, z: sz - 2.2 });
+    box(0.6, 2.5, 2.5, '#3a3d42', { x: 628.2, y: 130.5, z: sz + 2.2 });
+  }
 }
 
 // --- Cámaras rápidas ----------------------------------------------------------
@@ -1102,8 +1143,14 @@ const FURNITURE_ITEMS = [
     color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Con campana integrada' },
   { name: 'Muebles altos (este)', box: [597.5, 630.5, 175, 230, 901, 1002.5],
     color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Hasta el borde de la ventana' },
-  { name: 'Campana extractora', box: [490, 550, 150, 175, 868, 913],
-    color: '#b9bdc1', colorName: 'Acero inoxidable', note: 'Integrada bajo el mueble alto' },
+  { name: 'Campana extractora', box: [475, 565, 149, 175, 867.5, 917.5],
+    color: '#b9bdc1', colorName: 'Acero inoxidable', note: '90 cm · luces integradas' },
+  { name: 'Freidora de aire', box: [386, 416, 90, 126, 880, 914],
+    color: '#33363a', colorName: 'Gris antracita', note: 'Sobre la encimera' },
+  { name: 'Cafetera Dolce Gusto', box: [426, 446, 90, 124, 882, 912],
+    color: '#2e3237', colorName: 'Negra', note: 'Cápsulas · sobre la encimera' },
+  { name: 'Tostadora', box: [452, 482, 90, 106.5, 884, 902],
+    color: '#e2e5e8', colorName: 'Gris claro', note: '2 ranuras' },
   { name: 'Mesa de cocina', box: [420, 490, 0, 76, 1022.5, 1142.5],
     color: '#c8a271', colorName: 'Madera', note: '4 comensales · tablero 70 × 120' },
   { name: 'Silla de cocina', boxes: [
