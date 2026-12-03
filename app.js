@@ -48,7 +48,9 @@ const measureGroup = new THREE.Group();    // regla de medición
 const doorsGroup = new THREE.Group();      // puertas blancas
 const medidasGroup = new THREE.Group();    // capa de mediciones (cotas)
 medidasGroup.visible = false;
-scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup);
+const windowsGroup = new THREE.Group();    // ventanas, persianas y barandilla
+const terraceGroup = new THREE.Group();    // decoración de la terraza
+scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup, windowsGroup, terraceGroup);
 
 // Suelo base exterior para recibir sombras
 const ground = new THREE.Mesh(
@@ -314,6 +316,11 @@ loader.load('./Piso_Santutxu_37_5E_Estructura.obj?v=' + Date.now(), (obj) => {
     }
   }
 
+  // El antepecho macizo del balcón se sustituye por una barandilla blanca
+  modelGroup.traverse((c) => {
+    if (c.name === 'Antepecho_Balcon_NE' || c.name === 'Antepecho_Balcon_NE_edges') c.visible = false;
+  });
+
   buildWorld();
   getMeshRefs();
   document.getElementById('mode-btn').textContent = 'Órbita (perspectiva / cenital)';
@@ -338,6 +345,8 @@ function buildWorld() {
 
   buildFurniture();
   buildDoors();
+  buildWindows();
+  buildTerrace();
   buildMedidas();
   setupCameraPresets();
 }
@@ -387,6 +396,243 @@ function buildDoors(state = doorState) {
   for (const d of DOOR_DEFS) {
     door(d.hx, d.hz, d.w, d.ca, d.dir * mag);
   }
+
+  // --- Puertas de balcón: doble hoja de cristal con marco blanco ---
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#cfe4ec', roughness: 0.05, transparent: true, opacity: 0.16, metalness: 0,
+  });
+
+  function glassLeaf(width, height) {
+    const g = new THREE.Group();
+    const P = 7, W = width, H = height;
+    const mk = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), doorMat);
+      m.position.set(x, y, z);
+      m.castShadow = true; m.receiveShadow = true;
+      g.add(m);
+    };
+    mk(4, P, W, 0, H / 2 - P / 2, 0);   // travesaño superior
+    mk(4, P, W, 0, -H / 2 + P / 2, 0);  // travesaño inferior
+    mk(4, H, P, 0, 0, -W / 2 + P / 2);  // jamba
+    mk(4, H, P, 0, 0, W / 2 - P / 2);   // jamba
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1, H - 2 * P, W - 2 * P), glassMat);
+    g.add(glass);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(5, 12, 2), handleMat);
+    handle.position.set(0, 0, W / 2 - 9);
+    g.add(handle);
+    return g;
+  }
+
+  const BALCONY_OPEN = [
+    { x0: 232.5, x1: 317.5 },   // estudio
+    { x0: 517.5, x1: 602.5 },   // habitación 2
+    { x0: 717.5, x1: 802.5 },   // salita
+  ];
+  const BZ = 195, BH = 208;
+
+  for (const b of BALCONY_OPEN) {
+    const hw = (b.x1 - b.x0) / 2;
+    for (const leaf of [
+      { hx: b.x0, ca: Math.PI / 2, s: mag },    // hoja izquierda
+      { hx: b.x1, ca: -Math.PI / 2, s: -mag },  // hoja derecha
+    ]) {
+      const rot = leaf.ca + THREE.MathUtils.degToRad(leaf.s);
+      const g = glassLeaf(hw, BH);
+      g.position.copy(pos(leaf.hx + Math.sin(rot) * hw / 2, BH / 2, BZ + Math.cos(rot) * hw / 2));
+      g.rotation.y = rot;
+      doorsGroup.add(g);
+    }
+    // umbral
+    const th = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, 2, 8), doorMat);
+    th.position.copy(pos((b.x0 + b.x1) / 2, 1, BZ));
+    th.receiveShadow = true;
+    doorsGroup.add(th);
+  }
+}
+
+// --- Ventanas, persianas y barandilla del balcón ------------------------------
+function buildWindows() {
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#f7f6f2', roughness: 0.35, metalness: 0.02 });
+  const sillMat = new THREE.MeshStandardMaterial({ color: '#f1f0ea', roughness: 0.5 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#cfe4ec', roughness: 0.05, transparent: true, opacity: 0.16, metalness: 0 });
+  const railMat = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: 0.45 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#dedacf', roughness: 0.9 });
+
+  // Textura procedural de lamas de madera (persianas)
+  const slatTex = makeCanvas(64, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#b07a45'; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) {
+      ctx.fillStyle = 'rgba(80,48,22,0.40)'; ctx.fillRect(0, y, w, 3);
+      ctx.fillStyle = 'rgba(255,225,185,0.12)'; ctx.fillRect(0, y + 3, w, 2);
+    }
+  });
+  slatTex.repeat.set(1, 2);
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#c08a52', roughness: 0.65, map: slatTex });
+
+  const add = (w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.copy(pos(x, y, z));
+    m.castShadow = true; m.receiveShadow = true;
+    windowsGroup.add(m);
+    return m;
+  };
+
+  // Unidad de ventana: orient 'x' (hueco a lo largo de X) o 'z' (a lo largo de Z)
+  function windowUnit(orient, a0, a1, y0, y1, plane, inward, withSill = true) {
+    const W = a1 - a0, H = y1 - y0, ca = (a0 + a1) / 2, cy = (y0 + y1) / 2, P = 6, D = 7;
+    const put = (along, hgt, dep, ac, yc) => {
+      if (orient === 'x') add(along, hgt, dep, frameMat, ac, yc, plane);
+      else add(dep, hgt, along, frameMat, plane, yc, ac);
+    };
+    put(W, P, D, ca, y0 + P / 2);        // inferior
+    put(W, P, D, ca, y1 - P / 2);        // superior
+    put(P, H, D, a0 + P / 2, cy);        // jamba
+    put(P, H, D, a1 - P / 2, cy);        // jamba
+    put(4, H - 2 * P, D * 0.8, ca, cy);  // parteluz
+    const gw = W - 2 * P, gh = H - 2 * P;
+    if (orient === 'x') add(gw, gh, 1, glassMat, ca, cy, plane);
+    else add(1, gh, gw, glassMat, plane, cy, ca);
+    // alféizar blanco (hacia el interior)
+    if (withSill) {
+      if (orient === 'x') add(W + 8, 3, 18, sillMat, ca, y0 - 1.5, plane + inward * 2);
+      else add(18, 3, W + 8, sillMat, plane + inward * 2, y0 - 1.5, ca);
+    }
+    // persiana de madera medio bajada (lado exterior)
+    const sh = 55, sz = plane - inward * 4.5;
+    if (orient === 'x') add(W - 4, sh, 2, woodMat, ca, y1 - sh / 2, sz);
+    else add(2, sh, W - 4, woodMat, sz, y1 - sh / 2, ca);
+  }
+
+  // Ventanas de la fachada norte (plano Z=195, interior +Z)
+  windowUnit('x', 130, 220, 90, 210, 195, 1);   // estudio
+  windowUnit('x', 415, 505, 90, 210, 195, 1);   // habitación 2
+  windowUnit('x', 815, 905, 90, 210, 195, 1);   // salita
+  // Cocina (muro este, plano X=638, interior -X). Sin alféizar: lleva encimera debajo.
+  windowUnit('z', 1002.5, 1112.5, 90, 210, 638, -1, false);
+  // Dormitorio (muro sur, plano Z=965, interior -Z)
+  windowUnit('x', 731, 851, 90, 210, 965, -1);
+
+  // --- Barandilla blanca (sustituye el antepecho macizo) ---
+  const rbox = (w, h, d, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), railMat);
+    m.position.copy(pos(x, y, z));
+    m.castShadow = true; m.receiveShadow = true;
+    windowsGroup.add(m);
+  };
+  const X0 = 98, X1 = 946, Z0 = 97, Z1 = 187, BW = 3;
+  // frente
+  rbox(X1 - X0, 6, 8, (X0 + X1) / 2, 102, Z0);
+  rbox(X1 - X0, 4, 5, (X0 + X1) / 2, 8, Z0);
+  {
+    const n = Math.round((X1 - X0) / 13);
+    for (let i = 0; i <= n; i++) rbox(BW, 90, BW, X0 + (X1 - X0) * i / n, 55, Z0);
+  }
+  // lateral este (el oeste pasa a ser muro del edificio)
+  for (const x of [X1]) {
+    rbox(8, 6, Z1 - Z0, x, 102, (Z0 + Z1) / 2);
+    rbox(5, 4, Z1 - Z0, x, 8, (Z0 + Z1) / 2);
+    const n = Math.round((Z1 - Z0) / 13);
+    for (let i = 0; i <= n; i++) rbox(BW, 90, BW, x, 55, Z0 + (Z1 - Z0) * i / n);
+  }
+
+  // Muro macizo del edificio en el lateral oeste (X 84,5–99,5)
+  add(15, 253, 92.5, wallMat, 92, 126.5, 141.25);
+}
+
+// --- Terraza / balcón: mobiliario y decoración --------------------------------
+function buildTerrace() {
+  const teca = '#b08a5e', tecaOsc = '#96704a', metal = '#3a3d42',
+        verde = '#4e7d4f', verde2 = '#3f6a43', terra = '#b06a4a';
+  const cache = {};
+  const mat = (c, rough = 0.65) => cache[c] || (cache[c] = new THREE.MeshStandardMaterial({ color: c, roughness: rough }));
+
+  const add = (w, h, d, color, x, y, z, rough) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, rough));
+    m.position.copy(pos(x, y, z));
+    m.castShadow = true; m.receiveShadow = true;
+    terraceGroup.add(m);
+    return m;
+  };
+  const cylT = (rt, rb, h, color, x, y, z, seg = 20) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color));
+    m.position.copy(pos(x, y, z));
+    m.castShadow = true; m.receiveShadow = true;
+    terraceGroup.add(m);
+    return m;
+  };
+  const sph = (r, color, x, y, z, sy = 1) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat(color, 0.85));
+    m.position.copy(pos(x, y, z));
+    m.scale.y = sy;
+    m.castShadow = true; m.receiveShadow = true;
+    terraceGroup.add(m);
+    return m;
+  };
+
+  // --- Mueble alto de almacenaje (teca) contra el muro oeste ---
+  add(40, 180, 80, teca, 119.5, 96, 145);          // cuerpo (6-186)
+  add(42, 3, 82, tecaOsc, 119.5, 187.5, 145);      // tapa
+  add(38, 6, 78, tecaOsc, 119.5, 3, 145);          // zócalo
+  add(2, 170, 37, teca, 140.5, 93, 126.5);         // puertas
+  add(2, 170, 37, teca, 140.5, 93, 163.5);
+  add(2.5, 14, 2.5, metal, 142.5, 100, 142);       // tiradores
+  add(2.5, 14, 2.5, metal, 142.5, 100, 148);
+
+  // --- Mesa plegable Ø50 + 2 sillas plegables junto a la ventana de la salita ---
+  cylT(25, 25, 3, teca, 870, 72, 155, 32);         // tablero
+  for (const [lx, lz] of [[857, 142], [883, 142], [857, 168], [883, 168]]) {
+    add(3, 71, 3, tecaOsc, lx, 35.5, lz);
+  }
+  function silla(cx, back) {
+    add(40, 4, 40, teca, cx, 45, 155);             // asiento
+    for (const ox of [-17, 17]) for (const oz of [-17, 17]) {
+      add(3, 43, 3, tecaOsc, cx + ox, 21.5, 155 + oz);
+    }
+    add(4, 45, 40, teca, cx + back * 19, 67.5, 155); // respaldo
+  }
+  silla(830, -1);
+  silla(910, 1);
+
+  // --- Alfombra exterior ---
+  add(140, 1, 52, '#cbb89a', 870, 0.5, 155, 1);
+
+  // --- Maceteros con planta ---
+  function maceta(x, z) {
+    cylT(11, 9, 30, terra, x, 15, z);              // maceta
+    cylT(10, 10, 2, '#3a2b22', x, 30.5, z);        // tierra
+    sph(12, verde, x, 43, z, 1.15);
+    sph(8, verde2, x - 5, 50, z + 3);
+    sph(7, verde2, x + 6, 48, z - 4);
+  }
+  maceta(158, 115);
+  maceta(650, 115);
+  maceta(928, 115);
+
+  // --- Farolillo sobre la mesa (luz cálida) ---
+  cylT(6, 6, 1.5, metal, 870, 74.5, 155, 16);
+  {
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.5, 4.5, 9, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.1, transparent: true, opacity: 0.85 })
+    );
+    glass.position.copy(pos(870, 80, 155));
+    terraceGroup.add(glass);
+  }
+  cylT(5, 5, 1.5, metal, 870, 85.5, 155, 16);
+
+  // --- Aplique de pared sobre el mueble alto (muro oeste) ---
+  add(4, 6, 12, metal, 101.5, 205, 145);
+  {
+    const shade = new THREE.Mesh(
+      new THREE.CylinderGeometry(5, 6, 10, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.0, transparent: true, opacity: 0.8 })
+    );
+    shade.position.copy(pos(104, 203, 145));
+    terraceGroup.add(shade);
+  }
+  const lamp = new THREE.PointLight('#ffd9a3', 25, 260, 2);
+  lamp.position.copy(pos(114, 205, 145));
+  terraceGroup.add(lamp);
 }
 
 // --- Capa de mediciones (cotas fijas) -----------------------------------------
@@ -467,13 +713,13 @@ function buildFurniture() {
   // --- Dormitorio principal (matrimonial · cálido / madera) ---
   // Estancia: cabecero al ESTE (X≈944,5), puerta+armario al NORTE (Z≈642),
   // ventana al SUR (Z≈957,5), muro oeste RECTO (X≈574); bajante dentro del baño.
-  const roble = '#9a6b43', lino = '#f4f1ea';
+  const roble = '#d8be9c', lino = '#f4f1ea';
 
   // Alfombra bajo la cama
   box(250, 1.5, 190, '#d8c8b0', { x: 820, y: 0.75, z: 830, rough: 1 });
 
   // Cama canapé 135 × 200 (cabecero al este) · centrada entre armario y ventana
-  box(200, 40, 135, '#8a5f3b', { x: 844, y: 20, z: 830, rough: 0.7 });   // canapé (base)
+  box(200, 40, 135, '#c9ae8b', { x: 844, y: 20, z: 830, rough: 0.7 });   // canapé (base)
   box(190, 14, 130, lino, { x: 844, y: 47, z: 832, rough: 0.9 });        // colchón
   box(50, 12, 55, '#efe8dc', { x: 905, y: 51, z: 802, rough: 0.9 });     // almohada
   box(50, 12, 55, '#efe8dc', { x: 905, y: 51, z: 858, rough: 0.9 });     // almohada
@@ -487,8 +733,8 @@ function buildFurniture() {
 
   // Armario empotrado suelo-techo (muro norte) · puertas correderas · 15 cm más estrecho junto a la puerta
   box(272, 253, 60, roble, { x: 816, y: 126.5, z: 672, rough: 0.55 });
-  box(3, 240, 2, '#7a5436', { x: 770.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
-  box(3, 240, 2, '#7a5436', { x: 861.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
+  box(3, 240, 2, '#b99a75', { x: 770.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
+  box(3, 240, 2, '#b99a75', { x: 861.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
 
   // Radiador eléctrico bajo la ventana (muro sur)
   box(140, 60, 10, '#f4f4f4', { x: 790, y: 30, z: 953, rough: 0.6 });
@@ -496,16 +742,16 @@ function buildFurniture() {
   // Armario alto de esquina junto al tabique del baño (detrás de la puerta)
   // X 574–614 (fondo 40) · Z 740–801 (ancho 61) · 200 alto · deja ~130 cm de paso a la cama
   box(40, 200, 61, roble, { x: 594, y: 100, z: 770.5, rough: 0.55 });
-  box(2, 190, 55, '#7a5436', { x: 615, y: 98, z: 770.5, rough: 0.5 });   // hoja de puerta
+  box(2, 190, 55, '#b99a75', { x: 615, y: 98, z: 770.5, rough: 0.5 });   // hoja de puerta
   box(2.5, 20, 2.5, '#c8ccd0', { x: 617.5, y: 100, z: 775.5, rough: 0.3 }); // tirador vertical
 
   // Cómoda estrecha en el tabique de la cocina (cara este X 645,5)
   // X 645,5–680,5 (fondo 35) · Z 850–950 (largo 100) · 80 alto · deja ~64 cm de paso a la cama
   box(35, 80, 100, roble, { x: 663, y: 40, z: 900, rough: 0.55 });
-  box(37, 3, 102, '#7a5436', { x: 663, y: 81.5, z: 900, rough: 0.5 }); // encimera
+  box(37, 3, 102, '#b99a75', { x: 663, y: 81.5, z: 900, rough: 0.5 }); // encimera
   for (let i = 0; i < 3; i++) {                                         // 3 cajones
     const cy = 18 + i * 23;
-    box(2, 19, 92, '#a3764c', { x: 681.5, y: cy, z: 900, rough: 0.5 });
+    box(2, 19, 92, '#d2b692', { x: 681.5, y: cy, z: 900, rough: 0.5 });
     box(2.5, 2.5, 26, '#c8ccd0', { x: 683.5, y: cy, z: 900, rough: 0.3 }); // tirador
   }
 
@@ -661,6 +907,7 @@ const CAMERA_PRESETS = {
   cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1060) }),
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
+  balcon: () => ({ p: pos(760, 300, -60), t: pos(470, 60, 145) }),
 };
 
 function setupCameraPresets() {
@@ -865,6 +1112,28 @@ const FURNITURE_ITEMS = [
     ], color: '#efe9df', colorName: 'Madera clara', note: '4 unidades' },
 ];
 
+// Fichas de la terraza (coordenadas [x0, x1, y0, y1, z0, z1])
+const TERRACE_ITEMS = [
+  { name: 'Mueble de almacenaje', box: [99.5, 139.5, 0, 189, 105, 185],
+    color: '#b08a5e', colorName: 'Madera teca', note: '2 puertas · exterior' },
+  { name: 'Mesa plegable', box: [845, 895, 0, 73.5, 130, 180],
+    color: '#b08a5e', colorName: 'Madera teca', note: 'Redonda Ø50 · plegable' },
+  { name: 'Silla plegable', boxes: [
+      [810, 850, 0, 90, 135, 175], [890, 930, 0, 90, 135, 175],
+    ], color: '#b08a5e', colorName: 'Madera teca', note: '2 unidades · plegables' },
+  { name: 'Maceta con planta', boxes: [
+      [144, 172, 0, 58, 101, 129], [636, 664, 0, 58, 101, 129], [914, 942, 0, 58, 101, 129],
+    ], color: '#b06a4a', colorName: 'Terracota · planta verde', note: '3 unidades' },
+  { name: 'Alfombra exterior', box: [800, 940, 0, 1, 129, 181],
+    color: '#cbb89a', colorName: 'Beige', note: 'Bajo la mesa de café' },
+  { name: 'Farolillo', box: [864, 876, 73.5, 86.5, 149, 161],
+    color: '#ffcf80', colorName: 'Luz cálida', note: 'Sobre la mesa' },
+  { name: 'Aplique de pared', box: [99.5, 109, 198, 211, 134, 156],
+    color: '#ffcf80', colorName: 'Luz cálida', note: 'Muro oeste' },
+];
+
+const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS];
+
 const fiCard = document.getElementById('fi-card');
 const fiName = document.getElementById('fi-name');
 const fiBody = document.getElementById('fi-body');
@@ -881,18 +1150,19 @@ const fiRay = new THREE.Raycaster();
 const fiNdc = new THREE.Vector2();
 
 function fiHits(e) {
-  if (!furnitureGroup.visible) return [];
+  const groups = [furnitureGroup, terraceGroup].filter((g) => g.visible);
+  if (!groups.length) return [];
   fiNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   fiNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   fiRay.setFromCamera(fiNdc, camera);
-  return fiRay.intersectObject(furnitureGroup, true).filter((h) => h.object.isMesh);
+  return fiRay.intersectObjects(groups, true).filter((h) => h.object.isMesh && h.object.visible);
 }
 
 // Devuelve la ficha cuya caja (la más pequeña) contiene el punto de impacto
 function fiItemAt(point) {
   const mx = point.x + cx, my = point.y, mz = point.z + cz;
   let best = null, bestVol = Infinity;
-  for (const it of FURNITURE_ITEMS) {
+  for (const it of ALL_ITEMS) {
     for (const b of (it.boxes || [it.box])) {
       if (mx < b[0] - 5 || mx > b[1] + 5 || my < b[2] - 5 || my > b[3] + 5 ||
           mz < b[4] - 5 || mz > b[5] + 5) continue;
@@ -930,7 +1200,7 @@ document.getElementById('fi-close').addEventListener('click', () => {
 });
 
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (mode !== 'orbit' || measureMode || !furnitureGroup.visible) { fiSetHover(null); return; }
+  if (mode !== 'orbit' || measureMode || (!furnitureGroup.visible && !terraceGroup.visible)) { fiSetHover(null); return; }
   const hits = fiHits(e);
   fiSetHover(hits.length ? fiItemAt(hits[0].point) : null);
 });
@@ -945,7 +1215,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const d = fiDown; fiDown = null;
   if (!d || d.b !== 0 || e.button !== 0) return;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 700) return;
-  if (mode !== 'orbit' || measureMode || !furnitureGroup.visible) return;
+  if (mode !== 'orbit' || measureMode || (!furnitureGroup.visible && !terraceGroup.visible)) return;
   const hits = fiHits(e);
   const hit = hits.length ? fiItemAt(hits[0].point) : null;
   if (hit) fiShow(hit); else fiCard.classList.add('hidden');
@@ -994,6 +1264,12 @@ document.getElementById('t-puertas').addEventListener('change', (e) => {
 });
 document.getElementById('door-state').addEventListener('change', (e) => {
   buildDoors(e.target.value);
+});
+document.getElementById('t-ventanas').addEventListener('change', (e) => {
+  windowsGroup.visible = e.target.checked;
+});
+document.getElementById('t-terraza').addEventListener('change', (e) => {
+  terraceGroup.visible = e.target.checked;
 });
 document.getElementById('t-mediciones').addEventListener('change', (e) => {
   medidasGroup.visible = e.target.checked;
