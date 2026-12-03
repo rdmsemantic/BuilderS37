@@ -797,10 +797,58 @@ function buildFurniture() {
   box(6, 26, 6, '#ffd9a0', { x: 941, y: 118, z: 752, rough: 0.5 });      // aplique
   box(6, 26, 6, '#ffd9a0', { x: 941, y: 118, z: 908, rough: 0.5 });      // aplique
 
-  // Armario empotrado suelo-techo (muro norte) · puertas correderas · 15 cm más estrecho junto a la puerta
-  box(272, 253, 60, roble, { x: 816, y: 126.5, z: 672, rough: 0.55 });
-  box(3, 240, 2, '#b99a75', { x: 770.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
-  box(3, 240, 2, '#b99a75', { x: 861.5, y: 126.5, z: 701, rough: 0.5 }); // junta entre puertas
+  // --- Armario empotrado (carcasa hueca, puerta central abierta) ---
+  // X 680–952 · Z 642–702 · Y 0–253 · 3 módulos con divisores
+  box(272, 253, 4, roble, { x: 816, y: 126.5, z: 644, rough: 0.55 });    // trasera
+  box(6, 253, 60, roble, { x: 683, y: 126.5, z: 672, rough: 0.55 });      // lateral izq.
+  box(6, 253, 60, roble, { x: 949, y: 126.5, z: 672, rough: 0.55 });      // lateral der.
+  box(272, 8, 60, roble, { x: 816, y: 249, z: 672, rough: 0.55 });        // techo
+  box(272, 8, 60, roble, { x: 816, y: 4, z: 672, rough: 0.55 });          // suelo
+  box(4, 237, 52, '#b99a75', { x: 768.5, y: 126.5, z: 672, rough: 0.5 }); // divisor
+  box(4, 237, 52, '#b99a75', { x: 864, y: 126.5, z: 672, rough: 0.5 });   // divisor
+
+  // Puertas correderas (la central, desplazada a la derecha)
+  box(90.5, 240, 3, roble, { x: 725.25, y: 126, z: 698.5, rough: 0.5 });  // izq. cerrada
+  box(90.5, 240, 3, roble, { x: 906.75, y: 126, z: 698.5, rough: 0.5 });  // der. cerrada
+  box(90.5, 240, 3, roble, { x: 906.75, y: 126, z: 701.5, rough: 0.5 });  // central abierta
+  box(2, 30, 2, '#3a3d42', { x: 766, y: 120, z: 700.5, rough: 0.35 });    // tiradores
+  box(2, 30, 2, '#3a3d42', { x: 862.5, y: 120, z: 703.5, rough: 0.35 });
+
+  // --- Interior del módulo central (X 770,5–861,5) ---
+  box(86, 2, 2, '#8f9498', { x: 816, y: 218, z: 672, rough: 0.3 });       // barra de colgar
+  const prendas = [
+    { x: 777, h: 88, c: '#b8b0a2' }, { x: 791, h: 76, c: '#cdbfb0' },
+    { x: 805, h: 95, c: '#a9b0b3' }, { x: 819, h: 70, c: '#d9c9b6' },
+    { x: 833, h: 84, c: '#b7a58f' }, { x: 847, h: 92, c: '#9aa3a0' },
+  ];
+  for (const g of prendas) {
+    box(1.5, 5, 1.5, '#c8ccd0', { x: g.x, y: 215, z: 672 });              // percha
+    box(13, g.h, 32, g.c, { x: g.x, y: 213 - g.h / 2, z: 673, rough: 0.9 }); // prenda
+  }
+  // Cajones inferiores
+  box(91, 78, 51, roble, { x: 816, y: 47, z: 671.5, rough: 0.55 });
+  box(87, 34, 2, roble, { x: 816, y: 31, z: 698, rough: 0.5 });
+  box(87, 34, 2, roble, { x: 816, y: 66, z: 698, rough: 0.5 });
+  box(24, 2, 2, '#3a3d42', { x: 816, y: 42, z: 699.5, rough: 0.35 });
+  box(24, 2, 2, '#3a3d42', { x: 816, y: 77, z: 699.5, rough: 0.35 });
+  // Ropa doblada sobre los cajones
+  box(26, 18, 30, '#cfc3b4', { x: 792, y: 95, z: 671, rough: 0.9 });
+  box(24, 14, 28, '#b9b2a6', { x: 838, y: 93, z: 671, rough: 0.9 });
+  // Balda superior + cajas
+  box(91, 3, 51, '#b99a75', { x: 816, y: 231.5, z: 671.5, rough: 0.5 });
+  box(30, 12, 34, '#b7a58f', { x: 795, y: 239, z: 671, rough: 0.8 });
+  box(26, 10, 30, '#a9a39a', { x: 838, y: 238, z: 671, rough: 0.8 });
+  { // Tira LED
+    const led = new THREE.Mesh(
+      new THREE.BoxGeometry(86, 1, 2),
+      new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#ffcf80', emissiveIntensity: 1.2 })
+    );
+    led.position.copy(pos(816, 230, 695));
+    furnitureGroup.add(led);
+  }
+  const wardrobeLamp = new THREE.PointLight('#ffd9a3', 8, 150, 2);
+  wardrobeLamp.position.copy(pos(816, 200, 675));
+  furnitureGroup.add(wardrobeLamp);
 
   // Radiador eléctrico bajo la ventana (muro sur)
   box(140, 60, 10, '#f4f4f4', { x: 790, y: 30, z: 953, rough: 0.6 });
@@ -1033,6 +1081,7 @@ const CAMERA_PRESETS = {
   cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1090) }),
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
+  armario: () => ({ p: pos(816, 175, 800), t: pos(816, 150, 672) }),
   balcon: () => ({ p: pos(760, 300, -60), t: pos(470, 60, 145) }),
   vestibulo: () => ({ p: pos(305, 170, 835), t: pos(395, 95, 748) }),
 };
@@ -1275,7 +1324,7 @@ const BEDROOM_ITEMS = [
       [904, 944, 0, 50, 732, 772], [904, 944, 0, 50, 888, 928],
     ], color: '#d8be9c', colorName: 'Roble pálido', note: '2 unidades' },
   { name: 'Armario empotrado', box: [680, 952, 0, 253, 642, 702],
-    color: '#d8be9c', colorName: 'Roble pálido', note: 'Puertas correderas' },
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Puerta central abierta · interior visible' },
   { name: 'Armario alto', box: [574, 614, 0, 200, 740, 801],
     color: '#d8be9c', colorName: 'Roble pálido', note: 'Detrás de la puerta' },
   { name: 'Cómoda', box: [645.5, 680.5, 0, 83, 850, 950],
