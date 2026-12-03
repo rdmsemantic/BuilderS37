@@ -433,8 +433,8 @@ function buildDoors(state = doorState) {
   for (const b of BALCONY_OPEN) {
     const hw = (b.x1 - b.x0) / 2;
     for (const leaf of [
-      { hx: b.x0, ca: Math.PI / 2, s: mag },    // hoja izquierda
-      { hx: b.x1, ca: -Math.PI / 2, s: -mag },  // hoja derecha
+      { hx: b.x0, ca: Math.PI / 2, s: -mag },   // hoja izquierda (abre hacia dentro)
+      { hx: b.x1, ca: -Math.PI / 2, s: mag },   // hoja derecha (abre hacia dentro)
     ]) {
       const rot = leaf.ca + THREE.MathUtils.degToRad(leaf.s);
       const g = glassLeaf(hw, BH);
@@ -460,14 +460,14 @@ function buildWindows() {
 
   // Textura procedural de lamas de madera (persianas)
   const slatTex = makeCanvas(64, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#b07a45'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b38768'; ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 16) {
       ctx.fillStyle = 'rgba(80,48,22,0.40)'; ctx.fillRect(0, y, w, 3);
       ctx.fillStyle = 'rgba(255,225,185,0.12)'; ctx.fillRect(0, y + 3, w, 2);
     }
   });
   slatTex.repeat.set(1, 2);
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#c08a52', roughness: 0.65, map: slatTex });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65, map: slatTex });
 
   const add = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -880,9 +880,9 @@ function buildKitchen() {
   box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 214, z: 1111.25 });
   box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 26, z: 1111.25 });
 
-  // ---- Mesa 120×70 + 4 sillas ----
-  box(70, 4, 120, madera, { x: 455, y: 74, z: 1035, rough: 0.5 });
-  for (const lx of [424, 486]) for (const lz of [979, 1091]) {
+  // ---- Mesa 120×70 + 4 sillas (contra la pared sur, sillas medio metidas) ----
+  box(70, 4, 120, madera, { x: 455, y: 74, z: 1082.5, rough: 0.5 });
+  for (const lx of [424, 486]) for (const lz of [1026.5, 1138.5]) {
     box(5, 72, 5, maderaOsc, { x: lx, y: 36, z: lz, rough: 0.5 });
   }
   function chair(cx, cz, backSide) {
@@ -892,10 +892,10 @@ function buildKitchen() {
     }
     box(4, 45, 40, '#efe9df', { x: cx + backSide * 18, y: 67.5, z: cz, rough: 0.5 }); // respaldo
   }
-  chair(395, 1005, -1);  // lado oeste
-  chair(395, 1065, -1);
-  chair(515, 1005, 1);   // lado este
-  chair(515, 1065, 1);
+  chair(420, 1052.5, -1);  // lado oeste
+  chair(420, 1112.5, -1);
+  chair(490, 1052.5, 1);   // lado este
+  chair(490, 1112.5, 1);
 }
 
 // --- Cámaras rápidas ----------------------------------------------------------
@@ -904,7 +904,7 @@ const CAMERA_PRESETS = {
   salita: () => ({ p: pos(808, 165, 470), t: pos(808, 120, 300) }),
   estudio: () => ({ p: pos(236, 165, 430), t: pos(236, 120, 260) }),
   hab2: () => ({ p: pos(522, 165, 430), t: pos(522, 120, 260) }),
-  cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1060) }),
+  cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1090) }),
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
   balcon: () => ({ p: pos(760, 300, -60), t: pos(470, 60, 145) }),
@@ -1104,11 +1104,11 @@ const FURNITURE_ITEMS = [
     color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Hasta el borde de la ventana' },
   { name: 'Campana extractora', box: [490, 550, 150, 175, 868, 913],
     color: '#b9bdc1', colorName: 'Acero inoxidable', note: 'Integrada bajo el mueble alto' },
-  { name: 'Mesa de cocina', box: [420, 490, 0, 76, 975, 1095],
+  { name: 'Mesa de cocina', box: [420, 490, 0, 76, 1022.5, 1142.5],
     color: '#c8a271', colorName: 'Madera', note: '4 comensales · tablero 70 × 120' },
   { name: 'Silla de cocina', boxes: [
-      [375, 415, 0, 90, 985, 1025], [375, 415, 0, 90, 1045, 1085],
-      [495, 535, 0, 90, 985, 1025], [495, 535, 0, 90, 1045, 1085],
+      [400, 440, 0, 90, 1032.5, 1072.5], [400, 440, 0, 90, 1092.5, 1132.5],
+      [470, 510, 0, 90, 1032.5, 1072.5], [470, 510, 0, 90, 1092.5, 1132.5],
     ], color: '#efe9df', colorName: 'Madera clara', note: '4 unidades' },
 ];
 
@@ -1132,7 +1132,31 @@ const TERRACE_ITEMS = [
     color: '#ffcf80', colorName: 'Luz cálida', note: 'Muro oeste' },
 ];
 
-const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS];
+// Fichas del dormitorio principal (coordenadas [x0, x1, y0, y1, z0, z1])
+const BEDROOM_ITEMS = [
+  { name: 'Cama canapé', box: [744, 944, 0, 54, 762.5, 897.5],
+    color: '#c9ae8b', colorName: 'Madera clara · lino', note: '135 × 200 · canapé' },
+  { name: 'Cabecero', box: [938, 944, 0, 120, 760, 900],
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Panelado' },
+  { name: 'Mesilla de noche', boxes: [
+      [904, 944, 0, 50, 732, 772], [904, 944, 0, 50, 888, 928],
+    ], color: '#d8be9c', colorName: 'Roble pálido', note: '2 unidades' },
+  { name: 'Armario empotrado', box: [680, 952, 0, 253, 642, 702],
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Puertas correderas' },
+  { name: 'Armario alto', box: [574, 614, 0, 200, 740, 801],
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Detrás de la puerta' },
+  { name: 'Cómoda', box: [645.5, 680.5, 0, 83, 850, 950],
+    color: '#d8be9c', colorName: 'Roble pálido', note: '3 cajones' },
+  { name: 'Alfombra', box: [695, 945, 0, 1.5, 735, 925],
+    color: '#d8c8b0', colorName: 'Beige', note: 'Bajo la cama' },
+  { name: 'Radiador eléctrico', box: [720, 860, 0, 60, 948, 958],
+    color: '#f4f4f4', colorName: 'Blanco', note: 'Bajo la ventana' },
+  { name: 'Aplique de lectura', boxes: [
+      [938, 944, 105, 131, 749, 755], [938, 944, 105, 131, 905, 911],
+    ], color: '#ffd9a0', colorName: 'Luz cálida', note: '2 unidades' },
+];
+
+const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS, ...BEDROOM_ITEMS];
 
 const fiCard = document.getElementById('fi-card');
 const fiName = document.getElementById('fi-name');
