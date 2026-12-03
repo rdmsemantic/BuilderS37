@@ -347,6 +347,7 @@ function buildWorld() {
   buildDoors();
   buildWindows();
   buildTerrace();
+  buildVestibulo();
   buildMedidas();
   setupCameraPresets();
 }
@@ -635,6 +636,71 @@ function buildTerrace() {
   terraceGroup.add(lamp);
 }
 
+// --- Vestíbulo: recibidor, zapatero, espejo, perchero y paragüero -------------
+function buildVestibulo() {
+  const roble = '#d8be9c', robleOsc = '#b99a75', metal = '#3a3d42';
+
+  // Mueble recibidor / zapatero (pared este, X 368-403)
+  box(35, 84, 100, roble, { x: 385.5, y: 42, z: 760, rough: 0.55 });
+  box(33, 6, 96, robleOsc, { x: 385.5, y: 3, z: 760, rough: 0.5 });      // zócalo
+  box(37, 3, 102, robleOsc, { x: 385.5, y: 85.5, z: 760, rough: 0.5 });  // encimera
+  box(1.5, 74, 48, roble, { x: 367.2, y: 45, z: 735, rough: 0.5 });      // puertas
+  box(1.5, 74, 48, roble, { x: 367.2, y: 45, z: 785, rough: 0.5 });
+  box(2, 10, 2, metal, { x: 366, y: 55, z: 754, rough: 0.35 });          // tiradores
+  box(2, 10, 2, metal, { x: 366, y: 55, z: 766, rough: 0.35 });
+
+  // Bandeja + planta sobre el mueble
+  box(20, 1, 14, robleOsc, { x: 385, y: 87.5, z: 745, rough: 0.5 });
+  cyl(4, 3, 8, '#b06a4a', { x: 385, y: 91, z: 792 }, 16);
+  {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#4e7d4f', roughness: 0.85 }));
+    p.position.copy(pos(385, 99, 792));
+    p.castShadow = true;
+    furnitureGroup.add(p);
+  }
+
+  // Espejo con marco (pared este)
+  {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2, 100, 80),
+      new THREE.MeshStandardMaterial({ color: '#e9f1f6', roughness: 0.08, metalness: 0.2, emissive: '#dbeaf2', emissiveIntensity: 0.35 }));
+    m.position.copy(pos(401.5, 155, 760));
+    furnitureGroup.add(m);
+  }
+  box(2.5, 3, 84, robleOsc, { x: 401.2, y: 205, z: 760 });   // marco
+  box(2.5, 3, 84, robleOsc, { x: 401.2, y: 105, z: 760 });
+  box(2.5, 100, 3, robleOsc, { x: 401.2, y: 155, z: 720 });
+  box(2.5, 100, 3, robleOsc, { x: 401.2, y: 155, z: 800 });
+
+  // Perchero (pared este, tramo norte)
+  box(2, 45, 50, roble, { x: 402, y: 172.5, z: 670, rough: 0.55 });      // paleta
+  box(12, 2, 50, robleOsc, { x: 397, y: 196, z: 670, rough: 0.5 });      // repisa
+  for (const hz of [655, 670, 685]) {
+    box(8, 2.5, 2, metal, { x: 397, y: 182, z: hz, rough: 0.35 });       // ganchos
+  }
+
+  // Paragüero junto al mueble
+  cyl(9, 9, 45, metal, { x: 388, y: 22.5, z: 825 }, 20);
+  cyl(9.5, 9.5, 2, '#2b2d30', { x: 388, y: 1, z: 825 }, 20);
+  cyl(1, 1, 75, '#2f3a52', { x: 386, y: 37.5, z: 824 }, 8);              // paraguas
+  cyl(1, 1, 70, '#3a2f2f', { x: 390, y: 35, z: 826 }, 8);
+
+  // Alfombra beige (zona libre del giro de la puerta)
+  box(90, 1, 55, '#cbb89a', { x: 345, y: 0.5, z: 672.5, rough: 1 });
+
+  // Aplique de pared sobre el espejo
+  box(2, 8, 10, robleOsc, { x: 402, y: 220, z: 760, rough: 0.5 });
+  {
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 8, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.1, transparent: true, opacity: 0.85 }));
+    sh.position.copy(pos(398, 216, 760));
+    furnitureGroup.add(sh);
+  }
+  const lamp = new THREE.PointLight('#ffd9a3', 12, 220, 2);
+  lamp.position.copy(pos(392, 214, 760));
+  furnitureGroup.add(lamp);
+}
+
 // --- Capa de mediciones (cotas fijas) -----------------------------------------
 function buildMedidas() {
   const lineMat = new THREE.LineBasicMaterial({ color: '#c0392b', depthTest: false, transparent: true, opacity: 0.9 });
@@ -770,8 +836,8 @@ function buildFurniture() {
     glass.castShadow = true; glass.receiveShadow = true;
     furnitureGroup.add(glass);
   }
-  cyl(2.5, 2.5, 95, cromo, { x: 411, y: 47, z: 800 }, 12);       // barra deslizante
-  cyl(5, 5, 3, cromo, { x: 411, y: 95, z: 800 }, 16);            // rociador
+  cyl(2.5, 2.5, 95, cromo, { x: 443, y: 47, z: 853 }, 12);       // barra deslizante (muro cocina)
+  cyl(5, 5, 3, cromo, { x: 443, y: 95, z: 853 }, 16);            // rociador
 
   // Lavabo con mueble + espejo en la pared este (tramo superior)
   box(45, 72, 60, blanco, { x: 541, y: 36, z: 680, rough: 0.6 });   // mueble bajo
@@ -787,13 +853,31 @@ function buildFurniture() {
     furnitureGroup.add(mirror);
   }
 
+  // Mueble columna alto junto al lavabo (pared este, al sur del lavabo)
+  // X 532–564 (fondo 32) · Z 714–754 (ancho 40) · 200 alto
+  box(32, 200, 40, blanco, { x: 548, y: 100, z: 734, rough: 0.45 });      // cuerpo
+  box(30, 6, 38, '#e3e1dc', { x: 548, y: 3, z: 734, rough: 0.5 });        // zócalo
+  box(1.5, 72, 36, '#f7f6f2', { x: 531.2, y: 44, z: 734, rough: 0.4 });   // puerta inferior
+  box(1.5, 18, 36, '#f7f6f2', { x: 531.2, y: 91, z: 734, rough: 0.4 });   // cajón 1
+  box(1.5, 18, 36, '#f7f6f2', { x: 531.2, y: 111, z: 734, rough: 0.4 });  // cajón 2
+  box(1.5, 76, 36, '#f7f6f2', { x: 531.2, y: 160, z: 734, rough: 0.4 });  // puerta superior
+  box(2, 14, 2, cromo, { x: 529.8, y: 60, z: 750, rough: 0.3 });          // tirador puerta inf.
+  box(2, 2, 20, cromo, { x: 529.8, y: 91, z: 734, rough: 0.3 });          // tirador cajón 1
+  box(2, 2, 20, cromo, { x: 529.8, y: 111, z: 734, rough: 0.3 });         // tirador cajón 2
+  box(2, 14, 2, cromo, { x: 529.8, y: 170, z: 750, rough: 0.3 });         // tirador puerta sup.
+
   // Inodoro en la pata de la L (E-O, tanque contra la columna)
   box(46, 40, 36, blanco, { x: 566, y: 20, z: 833, rough: 0.5 });   // taza (apunta al oeste)
   box(14, 55, 36, blanco, { x: 597, y: 47, z: 833, rough: 0.5 });   // tanque bajo (contra la columna)
   box(42, 5, 32, '#eef0f1', { x: 564, y: 41, z: 833, rough: 0.6 }); // tapa
 
-  // Toallero + perchero en la pared oeste (tramo entre puerta y ducha)
-  box(3, 3, 50, '#2c2c2c', { x: 410, y: 150, z: 690, rough: 0.5 }); // toallero
+  // Toallero eléctrico de escalera + perchero en la pared oeste
+  box(3, 80, 3, cromo, { x: 414, y: 100, z: 668, rough: 0.35 });    // colector
+  box(3, 80, 3, cromo, { x: 414, y: 100, z: 712, rough: 0.35 });    // colector
+  for (let i = 0; i < 7; i++) {
+    box(3, 2.5, 44, cromo, { x: 414, y: 66 + i * 11, z: 690, rough: 0.35 }); // barras
+  }
+  box(6, 8, 4, '#e8e6e1', { x: 414, y: 56, z: 690, rough: 0.4 });   // control
   box(3, 30, 4, cromo, { x: 411, y: 90, z: 655, rough: 0.4 });      // perchero
 
   buildKitchen();
@@ -844,7 +928,24 @@ function buildKitchen() {
 
   // ---- Muebles altos ----
   box(250.5, 55, 33, blanc, { x: 505.25, y: 202.5, z: 884.5, rough: 0.3 }); // norte
-  box(33, 55, 101.5, blanc, { x: 614, y: 202.5, z: 951.75, rough: 0.3 });   // este
+  box(33, 55, 50, blanc, { x: 614, y: 202.5, z: 926, rough: 0.3 });   // este (mitad norte)
+
+  // Termo eléctrico 75 L en el hueco liberado (Z 951-1002,5)
+  {
+    const rT = 22.5, cxT = 608, czT = 977, y0T = 145, y1T = 230;
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(rT, rT, y1T - y0T, 28),
+      new THREE.MeshStandardMaterial({ color: '#f0efeb', roughness: 0.35 })
+    );
+    body.position.copy(pos(cxT, (y0T + y1T) / 2, czT));
+    body.castShadow = true; body.receiveShadow = true;
+    furnitureGroup.add(body);
+    cyl(rT + 0.5, rT + 0.5, 2, '#d9d7d1', { x: cxT, y: y1T, z: czT }, 28);   // tapa sup.
+    cyl(rT + 0.5, rT + 0.5, 2, '#d9d7d1', { x: cxT, y: y0T, z: czT }, 28);   // tapa inf.
+    box(2, 14, 12, '#3a3d42', { x: cxT - rT + 0.5, y: 180, z: czT, rough: 0.4 }); // panel
+    cyl(1.2, 1.2, 23, '#b9bdc1', { x: cxT - 6, y: 241.5, z: czT - 7 }, 10);  // tubos
+    cyl(1.2, 1.2, 23, '#b9bdc1', { x: cxT - 6, y: 241.5, z: czT + 7 }, 10);
+  }
   // Campana extractora de 90 cm (cubre la placa de 60)
   box(90, 22, 50, acero, { x: 520, y: 164, z: 892.5, rough: 0.35 });        // cuerpo
   box(92, 3, 52, '#9aa0a4', { x: 520, y: 151.5, z: 892.5, rough: 0.4 });    // ribete
@@ -858,32 +959,16 @@ function buildKitchen() {
   box(1.2, 60, 74.5, '#f0efeb', { x: 629.9, y: 120, z: 965.25, rough: 0.35 });
   box(1.2, 60, 30, '#f0efeb', { x: 629.9, y: 120, z: 1127.5, rough: 0.35 });
 
-  // ---- Columna de altos en la pared oeste (Z 950-1142,5) ----
-  box(60, 185, 70, blanc, { x: 307.5, y: 92.5, z: 985, rough: 0.3 });  // frigorífico
-  box(2, 40, 2, acero, { x: 339, y: 120, z: 1014, rough: 0.3 });       // tirador frigo
+  // ---- Columna de altos en la pared oeste (Z 1012,5-1142,5) ----
+  // (despensa eliminada; hueco libre Z 950-1012,5 junto a la entrada)
+  box(60, 185, 70, blanc, { x: 307.5, y: 92.5, z: 1107.5, rough: 0.3 }); // frigorífico
+  box(2, 40, 2, acero, { x: 339, y: 120, z: 1136.5, rough: 0.3 });       // tirador frigo
 
-  box(60, 230, 60, blanc, { x: 307.5, y: 115, z: 1050, rough: 0.3 });  // columna horno
-  box(3, 35, 44, acero, { x: 339, y: 167, z: 1050, rough: 0.3 });      // microondas
-  box(1, 26, 34, negro, { x: 341, y: 167, z: 1050, rough: 0.15 });
-  box(3, 50, 50, acero, { x: 339, y: 112, z: 1050, rough: 0.3 });      // horno
-  box(1, 38, 42, negro, { x: 341, y: 112, z: 1050, rough: 0.15 });
-
-  box(60, 230, 62.5, blanc, { x: 307.5, y: 115, z: 1111.25, rough: 0.3 }); // despensa
-  box(55, 2, 55, '#e8e6e1', { x: 306, y: 70, z: 1111.25 });                // baldas
-  box(55, 2, 55, '#e8e6e1', { x: 306, y: 125, z: 1111.25 });
-  box(55, 2, 55, '#e8e6e1', { x: 306, y: 180, z: 1111.25 });
-  {
-    const glass = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 186, 55),
-      new THREE.MeshStandardMaterial({ color: '#cfe4ec', roughness: 0.05, transparent: true, opacity: 0.22 })
-    );
-    glass.position.copy(pos(338, 120, 1111.25));
-    furnitureGroup.add(glass);
-  }
-  box(1.5, 190, 3, '#9a8357', { x: 338.2, y: 120, z: 1140 });   // marco
-  box(1.5, 190, 3, '#9a8357', { x: 338.2, y: 120, z: 1082.5 });
-  box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 214, z: 1111.25 });
-  box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 26, z: 1111.25 });
+  box(60, 230, 60, blanc, { x: 307.5, y: 115, z: 1042.5, rough: 0.3 });  // columna horno
+  box(3, 35, 44, acero, { x: 339, y: 167, z: 1042.5, rough: 0.3 });      // microondas
+  box(1, 26, 34, negro, { x: 341, y: 167, z: 1042.5, rough: 0.15 });
+  box(3, 50, 50, acero, { x: 339, y: 112, z: 1042.5, rough: 0.3 });      // horno
+  box(1, 38, 42, negro, { x: 341, y: 112, z: 1042.5, rough: 0.15 });
 
   // ---- Mesa 120×70 + 4 sillas (contra la pared sur, sillas medio metidas) ----
   box(70, 4, 120, madera, { x: 455, y: 74, z: 1082.5, rough: 0.5 });
@@ -910,12 +995,12 @@ function buildKitchen() {
   box(14, 3, 2, '#8a9096', { x: 401, y: 106, z: 916, rough: 0.3 });
   box(10, 4, 0.5, '#1a1c1f', { x: 401, y: 118, z: 914.3 });
 
-  // Cafetera tipo Dolce Gusto
+  // Cafetera tipo Dolce Gusto (girada: frente al pasillo)
   box(20, 6, 30, '#26292d', { x: 436, y: 93, z: 897, rough: 0.4 });
-  box(20, 28, 8, '#2e3237', { x: 436, y: 110, z: 908, rough: 0.4 });
-  box(16, 7, 14, '#3a3f45', { x: 436, y: 120.5, z: 895, rough: 0.35 });
-  box(14, 1.5, 10, '#4a4e53', { x: 436, y: 97, z: 895, rough: 0.4 });
-  box(3, 6, 3, '#8a9096', { x: 436, y: 114, z: 895, rough: 0.3 });
+  box(20, 28, 8, '#2e3237', { x: 436, y: 110, z: 886, rough: 0.4 });
+  box(16, 7, 14, '#3a3f45', { x: 436, y: 120.5, z: 899, rough: 0.35 });
+  box(14, 1.5, 10, '#4a4e53', { x: 436, y: 97, z: 899, rough: 0.4 });
+  box(3, 6, 3, '#8a9096', { x: 436, y: 114, z: 899, rough: 0.3 });
 
   // Tostadora
   box(30, 16, 18, '#e2e5e8', { x: 467, y: 98, z: 893, rough: 0.4 });
@@ -949,6 +1034,7 @@ const CAMERA_PRESETS = {
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
   balcon: () => ({ p: pos(760, 300, -60), t: pos(470, 60, 145) }),
+  vestibulo: () => ({ p: pos(305, 170, 835), t: pos(395, 95, 748) }),
 };
 
 function setupCameraPresets() {
@@ -1133,16 +1219,16 @@ const FURNITURE_ITEMS = [
     color: '#6f7579', colorName: 'Acero inoxidable', note: '2 cubetas + grifo' },
   { name: 'Lavadora', box: [572, 630, 0, 85, 929, 987],
     color: '#f4f4f4', colorName: 'Blanco', note: 'Carga frontal, bajo encimera' },
-  { name: 'Frigorífico', box: [277.5, 337.5, 0, 185, 950, 1020],
+  { name: 'Frigorífico', box: [277.5, 337.5, 0, 185, 1072.5, 1142.5],
     color: '#f3f2ee', colorName: 'Blanco', note: 'Tipo Liebherr, 70 cm de ancho' },
-  { name: 'Columna horno + microondas', box: [277.5, 337.5, 0, 230, 1020, 1080],
+  { name: 'Columna horno + microondas', box: [277.5, 337.5, 0, 230, 1012.5, 1072.5],
     color: '#b9bdc1', colorName: 'Acero inoxidable encastrado', note: 'Microondas arriba · horno abajo' },
-  { name: 'Despensa / vitrina', box: [277.5, 337.5, 0, 230, 1080, 1142.5],
-    color: '#f3f2ee', colorName: 'Blanco · puerta de cristal', note: '3 baldas interiores' },
   { name: 'Muebles altos (norte)', box: [380, 630.5, 175, 230, 868, 901],
     color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Con campana integrada' },
-  { name: 'Muebles altos (este)', box: [597.5, 630.5, 175, 230, 901, 1002.5],
-    color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Hasta el borde de la ventana' },
+  { name: 'Muebles altos (este)', box: [597.5, 630.5, 175, 230, 901, 951],
+    color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Mitad norte · junto al termo' },
+  { name: 'Termo eléctrico 75 L', box: [585.5, 630.5, 144, 231, 954.5, 999.5],
+    color: '#f0efeb', colorName: 'Blanco', note: 'Vertical · 75 litros' },
   { name: 'Campana extractora', box: [475, 565, 149, 175, 867.5, 917.5],
     color: '#b9bdc1', colorName: 'Acero inoxidable', note: '90 cm · luces integradas' },
   { name: 'Freidora de aire', box: [386, 416, 90, 126, 880, 914],
@@ -1203,7 +1289,45 @@ const BEDROOM_ITEMS = [
     ], color: '#ffd9a0', colorName: 'Luz cálida', note: '2 unidades' },
 ];
 
-const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS, ...BEDROOM_ITEMS];
+// Fichas del baño (coordenadas [x0, x1, y0, y1, z0, z1])
+const BATHROOM_ITEMS = [
+  { name: 'Plato de ducha', box: [408, 478, 0, 6, 758, 858],
+    color: '#cfd2d4', colorName: 'Gres', note: 'Walk-in · 70 × 100' },
+  { name: 'Mampara de ducha', box: [477, 479, 0, 200, 758, 858],
+    color: '#cfe4ec', colorName: 'Cristal templado', note: 'Fija · 100 cm' },
+  { name: 'Columna de ducha', box: [438, 448, 0, 98, 848, 858],
+    color: '#c8ccd0', colorName: 'Cromo', note: 'Barra + rociador · muro cocina' },
+  { name: 'Lavabo con mueble', box: [516, 564, 0, 80, 647.5, 712.5],
+    color: '#f4f4f4', colorName: 'Blanco', note: 'Encimera y grifo incluidos' },
+  { name: 'Espejo', box: [558, 562, 90, 180, 650, 710],
+    color: '#e9f1f6', colorName: 'Retroiluminado', note: 'Sobre el lavabo' },
+  { name: 'Inodoro', box: [543, 604, 0, 75, 815, 851],
+    color: '#f4f4f4', colorName: 'Blanco', note: 'Tanque contra la columna' },
+  { name: 'Mueble columna baño', box: [532, 564, 0, 200, 714, 754],
+    color: '#f4f4f4', colorName: 'Blanco', note: 'Armario + 2 cajones + armario' },
+  { name: 'Toallero eléctrico', box: [411, 417, 52, 140, 666, 714],
+    color: '#c8ccd0', colorName: 'Cromo', note: 'Escalera · 50 × 80' },
+  { name: 'Perchero', box: [409.5, 412.5, 75, 105, 653, 657],
+    color: '#c8ccd0', colorName: 'Cromo', note: 'Junto a la puerta' },
+];
+
+// Fichas del vestíbulo (coordenadas [x0, x1, y0, y1, z0, z1])
+const VESTIBULE_ITEMS = [
+  { name: 'Mueble recibidor', box: [368, 403, 0, 87, 710, 810],
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Zapatero · 2 puertas' },
+  { name: 'Espejo', box: [399, 403, 105, 205, 720, 800],
+    color: '#e9f1f6', colorName: 'Marco roble', note: 'Sobre el recibidor' },
+  { name: 'Perchero', box: [391, 403, 150, 197, 645, 695],
+    color: '#d8be9c', colorName: 'Roble pálido', note: '3 ganchos + repisa' },
+  { name: 'Paragüero', box: [379, 397, 0, 76, 816, 834],
+    color: '#3a3d42', colorName: 'Metal negro', note: 'Con 2 paraguas' },
+  { name: 'Alfombra', box: [300, 390, 0, 1, 645, 700],
+    color: '#cbb89a', colorName: 'Beige', note: 'Entrada' },
+  { name: 'Aplique de pared', box: [392, 403, 208, 224, 752, 768],
+    color: '#ffcf80', colorName: 'Luz cálida', note: 'Sobre el espejo' },
+];
+
+const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS, ...BEDROOM_ITEMS, ...BATHROOM_ITEMS, ...VESTIBULE_ITEMS];
 
 const fiCard = document.getElementById('fi-card');
 const fiName = document.getElementById('fi-name');
