@@ -70,6 +70,18 @@
   }
   label.toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 
+  .sub-option { padding-left: 23px; justify-content: space-between; gap: 10px; }
+  .sub-option-label { color: var(--muted); font-size: 11.5px; }
+  select#door-state {
+    flex: 0 0 auto;
+    background: rgba(255,255,255,0.06); color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 6px;
+    padding: 3px 6px; font-size: 11.5px; cursor: pointer; outline: none;
+  }
+  select#door-state:hover { background: rgba(255,255,255,0.12); }
+  select#door-state:focus { border-color: var(--accent); }
+  select#door-state option { background: #1a1d24; color: var(--text); }
+
   #measure-result {
     margin-top: 6px; padding: 8px 10px; border-radius: 7px;
     background: rgba(0,0,0,0.25); font-variant-numeric: tabular-nums; font-size: 13px; min-height: 20px;
@@ -77,6 +89,33 @@
   #measure-result b { color: var(--accent); }
   .hint { color: var(--muted); font-size: 10.5px; line-height: 1.5; margin-top: 10px; }
   .key { display: inline-block; border: 1px solid var(--panel-border); border-radius: 4px; padding: 0 4px; font-size: 9.5px; }
+
+  #fi-card {
+    position: fixed; left: 14px; bottom: 14px; width: 236px;
+    color: var(--text); background: var(--panel-bg);
+    border: 1px solid var(--panel-border); border-radius: 12px;
+    backdrop-filter: blur(8px); box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+    font-size: 13px; user-select: none; overflow: hidden;
+    opacity: 1; transform: translateY(0); transition: opacity 0.15s, transform 0.15s;
+  }
+  #fi-card.hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  #fi-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-bottom: 1px solid var(--panel-border);
+  }
+  #fi-name { font-weight: 600; font-size: 12.5px; letter-spacing: 0.2px; }
+  #fi-close {
+    background: none; border: none; color: var(--muted); font-size: 14px;
+    cursor: pointer; padding: 0 2px; line-height: 1;
+  }
+  #fi-close:hover { color: var(--text); }
+  #fi-body { padding: 9px 12px 11px; }
+  .fi-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 12px; }
+  .fi-row span:first-child { color: var(--muted); }
+  .fi-row span:last-child { font-variant-numeric: tabular-nums; }
+  .fi-color { display: flex; align-items: center; gap: 7px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--panel-border); font-size: 11.5px; }
+  .fi-swatch { width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.25); flex: 0 0 auto; }
+  .fi-note { color: var(--muted); font-size: 11px; margin-top: 6px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -117,6 +156,15 @@
         <label class="toggle"><input type="checkbox" id="t-etiquetas"> Etiquetas de estancias</label>
         <label class="toggle"><input type="checkbox" id="t-mobiliario" checked> Mobiliario de referencia</label>
         <label class="toggle"><input type="checkbox" id="t-puertas" checked> Puertas</label>
+        <label class="toggle sub-option" id="door-state-row">
+          <span class="sub-option-label">Estado de puertas</span>
+          <select id="door-state">
+            <option value="closed">Cerradas</option>
+            <option value="ajar" selected>Entreabiertas</option>
+            <option value="open">Abiertas</option>
+          </select>
+        </label>
+        <label class="toggle"><input type="checkbox" id="t-mediciones"> Mediciones</label>
       </div>
 
       <div class="section">
@@ -129,9 +177,17 @@
       <div class="hint">
         <span class="key">W A S D</span> / <span class="key">←↑↓→</span> moverse en paseo ·
         <span class="key">ratón</span> mirar · <span class="key">Esc</span> soltar ratón ·
-        rueda para zoom (órbita)
+        rueda o <span class="key">+</span> <span class="key">−</span> para zoom
       </div>
     </div>
+  </div>
+
+  <div id="fi-card" class="hidden">
+    <div id="fi-head">
+      <span id="fi-name">—</span>
+      <button id="fi-close" title="Cerrar">✕</button>
+    </div>
+    <div id="fi-body"></div>
   </div>
 
   <script type="importmap">

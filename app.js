@@ -46,7 +46,9 @@ labelsGroup.visible = false;               // ocultas por defecto
 const furnitureGroup = new THREE.Group();  // mobiliario esquemático
 const measureGroup = new THREE.Group();    // regla de medición
 const doorsGroup = new THREE.Group();      // puertas blancas
-scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup);
+const medidasGroup = new THREE.Group();    // capa de mediciones (cotas)
+medidasGroup.visible = false;
+scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup);
 
 // Suelo base exterior para recibir sombras
 const ground = new THREE.Mesh(
@@ -336,16 +338,38 @@ function buildWorld() {
 
   buildFurniture();
   buildDoors();
+  buildMedidas();
   setupCameraPresets();
 }
 
 // --- Puertas blancas ----------------------------------------------------------
-function buildDoors() {
+// Definiciones fijas: bisagra (hx,hz), ancho (w), ángulo cerrado (ca) y sentido de apertura (dir)
+const DOOR_DEFS = [
+  { hx: 365, hz: 539, w: 80, ca: -Math.PI / 2, dir: -1 }, // estudio
+  { hx: 625, hz: 539, w: 80, ca: -Math.PI / 2, dir: -1 }, // habitación 2
+  { hx: 665, hz: 628, w: 80, ca: Math.PI, dir: -1 },      // salita
+  { hx: 300, hz: 863, w: 80, ca: Math.PI / 2, dir: -1 },  // cocina
+  { hx: 415.5, hz: 637, w: 75, ca: Math.PI / 2, dir: -1 },// baño
+  { hx: 574, hz: 645, w: 90, ca: Math.PI / 2, dir: -1 },  // dormitorio principal
+  { hx: 270, hz: 733, w: 90, ca: 0, dir: 1 },             // entrada
+];
+
+let doorState = 'ajar'; // 'closed' | 'ajar' | 'open'
+
+function buildDoors(state = doorState) {
+  doorState = state;
+
+  // vaciar el grupo (se reconstruye con el nuevo ángulo)
+  while (doorsGroup.children.length) {
+    doorsGroup.remove(doorsGroup.children[0]);
+  }
+
   const doorMat = new THREE.MeshStandardMaterial({ color: '#f7f6f2', roughness: 0.45, metalness: 0.02 });
   const handleMat = new THREE.MeshStandardMaterial({ color: '#c8ccd0', roughness: 0.3, metalness: 0.7 });
 
-  // hingeX/hingeZ: punto de bisagra · width: ancho de hoja · closedAngle: ángulo (rad) de la
-  // hoja cerrada (0=+Z sur, PI/2=+X este) · swingDeg: giro adicional (entreabierta)
+  // amplitud del giro según el estado
+  const mag = state === 'closed' ? 0 : (state === 'open' ? 85 : 35);
+
   function door(hingeX, hingeZ, width, closedAngle, swingDeg) {
     const rot = closedAngle + THREE.MathUtils.degToRad(swingDeg);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(4, 203, width), doorMat);
@@ -360,13 +384,61 @@ function buildDoors() {
     leaf.add(handle);
   }
 
-  door(365, 539, 80, -Math.PI / 2, -35);  // estudio (Hab 1) — bisagra este, abre al interior
-  door(625, 539, 80, -Math.PI / 2, -35);  // habitación 2 — bisagra este, abre al interior
-  door(665, 628, 80, Math.PI, -35);       // salita — bisagra sur, abre al interior
-  door(300, 863, 80, Math.PI / 2, -35);   // cocina
-  door(415.5, 637, 75, Math.PI / 2, -35); // baño
-  door(574, 645, 90, Math.PI / 2, -35);   // dormitorio principal
-  door(270, 733, 90, 0, 35);              // entrada
+  for (const d of DOOR_DEFS) {
+    door(d.hx, d.hz, d.w, d.ca, d.dir * mag);
+  }
+}
+
+// --- Capa de mediciones (cotas fijas) -----------------------------------------
+function buildMedidas() {
+  const lineMat = new THREE.LineBasicMaterial({ color: '#c0392b', depthTest: false, transparent: true, opacity: 0.9 });
+
+  // Línea de cota con marcas en los extremos y etiqueta en cm
+  function dimLine(x1, z1, x2, z2) {
+    const p1 = pos(x1, 3, z1);
+    const p2 = pos(x2, 3, z2);
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 1) return;
+    const dist = Math.round(len);
+    medidasGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), lineMat));
+
+    const perp = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(7);
+    for (const p of [p1, p2]) {
+      medidasGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([p.clone().sub(perp), p.clone().add(perp)]),
+        lineMat
+      ));
+    }
+
+    const mid = p1.clone().lerp(p2, 0.5);
+    mid.y = 16;
+    const label = makeLabel(dist + ' cm', '', { scale: 0.35 });
+    label.position.copy(mid);
+    medidasGroup.add(label);
+  }
+
+  // Cotas de cada estancia: [minX, maxX, minZ, maxZ] (paredes interiores del modelo)
+  const ESTANCIAS = [
+    { minX: 99.5, maxX: 375, minZ: 202.5, maxZ: 534 },     // Estudio (Hab 1)
+    { minX: 385, maxX: 660, minZ: 202.5, maxZ: 534 },       // Habitación 2
+    { minX: 670, maxX: 944.5, minZ: 202.5, maxZ: 632 },     // Salita
+    { minX: 277.5, maxX: 660, minZ: 544, maxZ: 632 },       // Pasillo (tramo principal)
+    { minX: 277.5, maxX: 403, minZ: 637, maxZ: 858 },       // Vestíbulo
+    { minX: 408, maxX: 564, minZ: 642, maxZ: 858 },         // Baño
+    { minX: 574, maxX: 944.5, minZ: 642, maxZ: 957.5 },     // Dormitorio principal
+    { minX: 277.5, maxX: 630.5, minZ: 868, maxZ: 1142.5 },  // Cocina
+    { minX: 99.5, maxX: 944.5, minZ: 95, maxZ: 187.5 },     // Balcón
+  ];
+
+  for (const r of ESTANCIAS) {
+    const w = r.maxX - r.minX;
+    const d = r.maxZ - r.minZ;
+    // Ancho (X): línea hacia la franja superior de la estancia
+    dimLine(r.minX, r.minZ + d * 0.22, r.maxX, r.minZ + d * 0.22);
+    // Largo (Z): línea hacia la franja izquierda de la estancia
+    dimLine(r.minX + w * 0.22, r.minZ, r.minX + w * 0.22, r.maxZ);
+  }
 }
 
 // --- Mobiliario esquemático ---------------------------------------------------
@@ -421,6 +493,22 @@ function buildFurniture() {
   // Radiador eléctrico bajo la ventana (muro sur)
   box(140, 60, 10, '#f4f4f4', { x: 790, y: 30, z: 953, rough: 0.6 });
 
+  // Armario alto de esquina junto al tabique del baño (detrás de la puerta)
+  // X 574–614 (fondo 40) · Z 740–801 (ancho 61) · 200 alto · deja ~130 cm de paso a la cama
+  box(40, 200, 61, roble, { x: 594, y: 100, z: 770.5, rough: 0.55 });
+  box(2, 190, 55, '#7a5436', { x: 615, y: 98, z: 770.5, rough: 0.5 });   // hoja de puerta
+  box(2.5, 20, 2.5, '#c8ccd0', { x: 617.5, y: 100, z: 775.5, rough: 0.3 }); // tirador vertical
+
+  // Cómoda estrecha en el tabique de la cocina (cara este X 645,5)
+  // X 645,5–680,5 (fondo 35) · Z 850–950 (largo 100) · 80 alto · deja ~64 cm de paso a la cama
+  box(35, 80, 100, roble, { x: 663, y: 40, z: 900, rough: 0.55 });
+  box(37, 3, 102, '#7a5436', { x: 663, y: 81.5, z: 900, rough: 0.5 }); // encimera
+  for (let i = 0; i < 3; i++) {                                         // 3 cajones
+    const cy = 18 + i * 23;
+    box(2, 19, 92, '#a3764c', { x: 681.5, y: cy, z: 900, rough: 0.5 });
+    box(2.5, 2.5, 26, '#c8ccd0', { x: 683.5, y: cy, z: 900, rough: 0.3 }); // tirador
+  }
+
   // --- Baño (3,52 m² · Opción B: ducha walk-in + corredera + sin bidé) ---
   // Estancia: X 408–564 · Z 642–858; bajante en la esquina SE (X 512–569 · Z 801–863).
   const gres = '#cfd2d4', blanco = '#f4f4f4', cromo = '#c8ccd0';
@@ -461,6 +549,107 @@ function buildFurniture() {
   // Toallero + perchero en la pared oeste (tramo entre puerta y ducha)
   box(3, 3, 50, '#2c2c2c', { x: 410, y: 150, z: 690, rough: 0.5 }); // toallero
   box(3, 30, 4, cromo, { x: 411, y: 90, z: 655, rough: 0.4 });      // perchero
+
+  buildKitchen();
+}
+
+// --- Cocina (Opción A: L norte+este + columna oeste + mesa para 4) ------------
+function buildKitchen() {
+  const blanc = '#f3f2ee', granito = '#2b2b30', acero = '#b9bdc1',
+        negro = '#15161a', madera = '#c8a271', maderaOsc = '#a9855a';
+
+  // ---- Encimera norte (Z 868-928): placa + trabajo ----
+  box(250.5, 86, 60, blanc, { x: 505.25, y: 43, z: 898, rough: 0.3 });
+  box(252.5, 4, 62, granito, { x: 506.25, y: 88, z: 898, rough: 0.4 });
+  for (const x of [420, 480, 600]) {
+    box(58, 78, 1, '#e8e6e1', { x, y: 41, z: 928.6, rough: 0.35 });   // frentes
+    box(26, 2, 2, '#3a3d42', { x, y: 80, z: 930, rough: 0.4 });       // tiradores
+  }
+  box(60, 2, 50, negro, { x: 520, y: 91, z: 898, rough: 0.15 });      // vitrocerámica
+  for (const [hx, hz] of [[505, 886], [535, 886], [505, 910], [535, 910]]) {
+    cyl(7, 7, 0.6, '#33353a', { x: hx, y: 92.3, z: hz }, 20);         // zonas
+  }
+
+  // ---- Encimera este (Z 928-1142,5), bajo la ventana ----
+  box(60, 86, 154.5, blanc, { x: 600.5, y: 43, z: 1065.25, rough: 0.3 });
+  box(62, 4, 213.5, granito, { x: 600.5, y: 88, z: 1035.75, rough: 0.4 });
+  box(40, 0.6, 30, '#6f7579', { x: 597, y: 90.2, z: 1035, rough: 0.25 });  // cubetas
+  box(40, 0.6, 30, '#6f7579', { x: 597, y: 90.2, z: 1075, rough: 0.25 });
+  cyl(2, 2, 24, acero, { x: 619, y: 102, z: 1055 }, 12);              // grifo
+  box(4, 2, 14, acero, { x: 611, y: 113, z: 1055, rough: 0.3 });
+
+  // ---- Lavadora (bajo encimera, Z 928-988) ----
+  box(58, 85, 58, '#f4f4f4', { x: 601, y: 42.5, z: 958, rough: 0.3 });
+  {
+    const door = new THREE.Mesh(
+      new THREE.CylinderGeometry(19, 19, 2, 24),
+      new THREE.MeshStandardMaterial({ color: '#2a2d31', roughness: 0.2 })
+    );
+    door.rotation.z = Math.PI / 2;               // eje del cilindro en X → mira al oeste
+    door.position.copy(pos(571, 40, 958));
+    furnitureGroup.add(door);
+  }
+  box(2, 8, 52, '#d9dde0', { x: 571.5, y: 79, z: 958, rough: 0.3 }); // panel
+
+  for (const z of [1010, 1070, 1120]) {
+    box(1, 78, 52, '#e8e6e1', { x: 569.6, y: 41, z, rough: 0.35 });   // frentes este
+    box(2, 2, 24, '#3a3d42', { x: 568.4, y: 80, z, rough: 0.4 });
+  }
+
+  // ---- Muebles altos ----
+  box(250.5, 55, 33, blanc, { x: 505.25, y: 202.5, z: 884.5, rough: 0.3 }); // norte
+  box(33, 55, 101.5, blanc, { x: 614, y: 202.5, z: 951.75, rough: 0.3 });   // este
+  box(60, 25, 45, acero, { x: 520, y: 162.5, z: 890.5, rough: 0.35 });      // campana
+  for (const x of [460, 560]) box(1, 55, 1, '#dad8d2', { x, y: 202.5, z: 901.2 });
+
+  // Salpicadero (90-150)
+  box(250.5, 60, 1.2, '#f0efeb', { x: 505.25, y: 120, z: 868.6, rough: 0.35 });
+  box(1.2, 60, 74.5, '#f0efeb', { x: 629.9, y: 120, z: 965.25, rough: 0.35 });
+  box(1.2, 60, 30, '#f0efeb', { x: 629.9, y: 120, z: 1127.5, rough: 0.35 });
+
+  // ---- Columna de altos en la pared oeste (Z 950-1142,5) ----
+  box(60, 185, 70, blanc, { x: 307.5, y: 92.5, z: 985, rough: 0.3 });  // frigorífico
+  box(2, 40, 2, acero, { x: 339, y: 120, z: 1014, rough: 0.3 });       // tirador frigo
+
+  box(60, 230, 60, blanc, { x: 307.5, y: 115, z: 1050, rough: 0.3 });  // columna horno
+  box(3, 35, 44, acero, { x: 339, y: 167, z: 1050, rough: 0.3 });      // microondas
+  box(1, 26, 34, negro, { x: 341, y: 167, z: 1050, rough: 0.15 });
+  box(3, 50, 50, acero, { x: 339, y: 112, z: 1050, rough: 0.3 });      // horno
+  box(1, 38, 42, negro, { x: 341, y: 112, z: 1050, rough: 0.15 });
+
+  box(60, 230, 62.5, blanc, { x: 307.5, y: 115, z: 1111.25, rough: 0.3 }); // despensa
+  box(55, 2, 55, '#e8e6e1', { x: 306, y: 70, z: 1111.25 });                // baldas
+  box(55, 2, 55, '#e8e6e1', { x: 306, y: 125, z: 1111.25 });
+  box(55, 2, 55, '#e8e6e1', { x: 306, y: 180, z: 1111.25 });
+  {
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 186, 55),
+      new THREE.MeshStandardMaterial({ color: '#cfe4ec', roughness: 0.05, transparent: true, opacity: 0.22 })
+    );
+    glass.position.copy(pos(338, 120, 1111.25));
+    furnitureGroup.add(glass);
+  }
+  box(1.5, 190, 3, '#9a8357', { x: 338.2, y: 120, z: 1140 });   // marco
+  box(1.5, 190, 3, '#9a8357', { x: 338.2, y: 120, z: 1082.5 });
+  box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 214, z: 1111.25 });
+  box(1.5, 3, 58, '#9a8357', { x: 338.2, y: 26, z: 1111.25 });
+
+  // ---- Mesa 120×70 + 4 sillas ----
+  box(70, 4, 120, madera, { x: 455, y: 74, z: 1035, rough: 0.5 });
+  for (const lx of [424, 486]) for (const lz of [979, 1091]) {
+    box(5, 72, 5, maderaOsc, { x: lx, y: 36, z: lz, rough: 0.5 });
+  }
+  function chair(cx, cz, backSide) {
+    box(40, 4, 40, '#efe9df', { x: cx, y: 45, z: cz, rough: 0.5 });      // asiento
+    for (const ox of [-17, 17]) for (const oz of [-17, 17]) {
+      box(3, 43, 3, maderaOsc, { x: cx + ox, y: 21.5, z: cz + oz, rough: 0.5 });
+    }
+    box(4, 45, 40, '#efe9df', { x: cx + backSide * 18, y: 67.5, z: cz, rough: 0.5 }); // respaldo
+  }
+  chair(395, 1005, -1);  // lado oeste
+  chair(395, 1065, -1);
+  chair(515, 1005, 1);   // lado este
+  chair(515, 1065, 1);
 }
 
 // --- Cámaras rápidas ----------------------------------------------------------
@@ -469,7 +658,7 @@ const CAMERA_PRESETS = {
   salita: () => ({ p: pos(808, 165, 470), t: pos(808, 120, 300) }),
   estudio: () => ({ p: pos(236, 165, 430), t: pos(236, 120, 260) }),
   hab2: () => ({ p: pos(522, 165, 430), t: pos(522, 120, 260) }),
-  cocina: () => ({ p: pos(454, 165, 1010), t: pos(600, 120, 1006) }),
+  cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1060) }),
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
 };
@@ -497,9 +686,35 @@ function flyTo(p, t) {
   controls.enabled = false;
 }
 
+// Zoom con teclas +/- (modo órbita): acerca/aleja la cámara del objetivo
+function zoomStep(factor) {
+  const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+  let dist = offset.length() * factor;
+  dist = THREE.MathUtils.clamp(dist, controls.minDistance, controls.maxDistance);
+  offset.setLength(dist);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
+}
+
+// Pan con flechas (modo órbita): desplaza cámara y objetivo en el plano de la vista
+function panBy(dRight, dUp) {
+  const dist = camera.position.distanceTo(controls.target);
+  const step = dist * 0.01;                 // 1% de la distancia por frame
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  camera.matrix.extractBasis(right, up, new THREE.Vector3());
+  const move = new THREE.Vector3()
+    .addScaledVector(right, dRight * step)
+    .addScaledVector(up, dUp * step);
+  camera.position.add(move);
+  controls.target.add(move);
+}
+
 // --- Modo paseo (primera persona) ---------------------------------------------
 function setMode(m) {
   mode = m;
+  fiSetHover(null);
+  fiCard.classList.add('hidden');
   const btn = document.getElementById('mode-btn');
   if (m === 'walk') {
     btn.textContent = 'Paseo (1ª persona) — clic para mirar';
@@ -539,7 +754,12 @@ document.addEventListener('mousemove', (e) => {
     pitch = Math.max(-1.45, Math.min(1.45, pitch));
   }
 });
-window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (mode !== 'orbit') return;
+  if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') zoomStep(0.85);
+  else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') zoomStep(1.18);
+});
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
 // --- Regla de medición ---------------------------------------------------------
@@ -611,6 +831,126 @@ renderer.domElement.addEventListener('click', (e) => {
   }
 });
 
+// --- Ficha de muebles: clic → tarjeta con medidas -----------------------------
+// Cajas en coordenadas del modelo [x0, x1, y0, y1, z0, z1] en cm.
+// `boxes` permite varias cajas para un mismo tipo (p. ej. las 4 sillas).
+const FURNITURE_ITEMS = [
+  { name: 'Muebles bajos + encimera (norte)', box: [380, 630.5, 0, 90, 868, 928],
+    color: '#f3f2ee', colorName: 'Blanco brillo · granito oscuro', note: 'Zona de la placa' },
+  { name: 'Muebles bajos + encimera (este)', box: [570.5, 630.5, 0, 90, 928, 1142.5],
+    color: '#f3f2ee', colorName: 'Blanco brillo · granito oscuro', note: 'Bajo la ventana' },
+  { name: 'Placa vitrocerámica', box: [490, 550, 89, 92, 873, 923],
+    color: '#15161a', colorName: 'Negro vitrocerámico', note: '4 zonas de cocción' },
+  { name: 'Fregadero doble', box: [577, 617, 89, 91, 1020, 1090],
+    color: '#6f7579', colorName: 'Acero inoxidable', note: '2 cubetas + grifo' },
+  { name: 'Lavadora', box: [572, 630, 0, 85, 929, 987],
+    color: '#f4f4f4', colorName: 'Blanco', note: 'Carga frontal, bajo encimera' },
+  { name: 'Frigorífico', box: [277.5, 337.5, 0, 185, 950, 1020],
+    color: '#f3f2ee', colorName: 'Blanco', note: 'Tipo Liebherr, 70 cm de ancho' },
+  { name: 'Columna horno + microondas', box: [277.5, 337.5, 0, 230, 1020, 1080],
+    color: '#b9bdc1', colorName: 'Acero inoxidable encastrado', note: 'Microondas arriba · horno abajo' },
+  { name: 'Despensa / vitrina', box: [277.5, 337.5, 0, 230, 1080, 1142.5],
+    color: '#f3f2ee', colorName: 'Blanco · puerta de cristal', note: '3 baldas interiores' },
+  { name: 'Muebles altos (norte)', box: [380, 630.5, 175, 230, 868, 901],
+    color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Con campana integrada' },
+  { name: 'Muebles altos (este)', box: [597.5, 630.5, 175, 230, 901, 1002.5],
+    color: '#f3f2ee', colorName: 'Blanco brillo', note: 'Hasta el borde de la ventana' },
+  { name: 'Campana extractora', box: [490, 550, 150, 175, 868, 913],
+    color: '#b9bdc1', colorName: 'Acero inoxidable', note: 'Integrada bajo el mueble alto' },
+  { name: 'Mesa de cocina', box: [420, 490, 0, 76, 975, 1095],
+    color: '#c8a271', colorName: 'Madera', note: '4 comensales · tablero 70 × 120' },
+  { name: 'Silla de cocina', boxes: [
+      [375, 415, 0, 90, 985, 1025], [375, 415, 0, 90, 1045, 1085],
+      [495, 535, 0, 90, 985, 1025], [495, 535, 0, 90, 1045, 1085],
+    ], color: '#efe9df', colorName: 'Madera clara', note: '4 unidades' },
+];
+
+const fiCard = document.getElementById('fi-card');
+const fiName = document.getElementById('fi-name');
+const fiBody = document.getElementById('fi-body');
+const fiBox = new THREE.Box3();
+const fiHelper = new THREE.Box3Helper(fiBox, 0xd8b06a);
+fiHelper.material.depthTest = false;
+fiHelper.material.transparent = true;
+fiHelper.material.opacity = 0.95;
+fiHelper.renderOrder = 999;
+fiHelper.visible = false;
+scene.add(fiHelper);
+
+const fiRay = new THREE.Raycaster();
+const fiNdc = new THREE.Vector2();
+
+function fiHits(e) {
+  if (!furnitureGroup.visible) return [];
+  fiNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  fiNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  fiRay.setFromCamera(fiNdc, camera);
+  return fiRay.intersectObject(furnitureGroup, true).filter((h) => h.object.isMesh);
+}
+
+// Devuelve la ficha cuya caja (la más pequeña) contiene el punto de impacto
+function fiItemAt(point) {
+  const mx = point.x + cx, my = point.y, mz = point.z + cz;
+  let best = null, bestVol = Infinity;
+  for (const it of FURNITURE_ITEMS) {
+    for (const b of (it.boxes || [it.box])) {
+      if (mx < b[0] - 5 || mx > b[1] + 5 || my < b[2] - 5 || my > b[3] + 5 ||
+          mz < b[4] - 5 || mz > b[5] + 5) continue;
+      const vol = (b[1] - b[0]) * (b[3] - b[2]) * (b[5] - b[4]);
+      if (vol < bestVol) { bestVol = vol; best = { item: it, box: b }; }
+    }
+  }
+  return best;
+}
+
+function fiSetHover(hit) {
+  if (!hit) { fiHelper.visible = false; return; }
+  const b = hit.box;
+  fiBox.min.set(b[0] - cx, b[2], b[4] - cz);
+  fiBox.max.set(b[1] - cx, b[3], b[5] - cz);
+  fiHelper.visible = true;
+}
+
+const fiFmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+function fiShow(hit) {
+  const b = hit.box, it = hit.item;
+  fiName.textContent = it.name;
+  fiBody.innerHTML =
+    `<div class="fi-row"><span>Ancho</span><span>${fiFmt(b[1] - b[0])} cm</span></div>` +
+    `<div class="fi-row"><span>Largo / fondo</span><span>${fiFmt(b[5] - b[4])} cm</span></div>` +
+    `<div class="fi-row"><span>Alto</span><span>${fiFmt(b[3] - b[2])} cm</span></div>` +
+    `<div class="fi-color"><span class="fi-swatch" style="background:${it.color}"></span>${it.colorName || it.color}</div>` +
+    (it.note ? `<div class="fi-note">${it.note}</div>` : '');
+  fiCard.classList.remove('hidden');
+}
+
+document.getElementById('fi-close').addEventListener('click', () => {
+  fiCard.classList.add('hidden');
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (mode !== 'orbit' || measureMode || !furnitureGroup.visible) { fiSetHover(null); return; }
+  const hits = fiHits(e);
+  fiSetHover(hits.length ? fiItemAt(hits[0].point) : null);
+});
+
+renderer.domElement.addEventListener('pointerleave', () => fiSetHover(null));
+
+let fiDown = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  fiDown = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button };
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const d = fiDown; fiDown = null;
+  if (!d || d.b !== 0 || e.button !== 0) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 700) return;
+  if (mode !== 'orbit' || measureMode || !furnitureGroup.visible) return;
+  const hits = fiHits(e);
+  const hit = hits.length ? fiItemAt(hits[0].point) : null;
+  if (hit) fiShow(hit); else fiCard.classList.add('hidden');
+});
+
 // --- UI: toggles y modo ---------------------------------------------------------
 document.getElementById('collapse-btn').addEventListener('click', () => {
   document.getElementById('panel-body').classList.toggle('collapsed');
@@ -642,9 +982,21 @@ document.getElementById('t-etiquetas').addEventListener('change', (e) => {
 });
 document.getElementById('t-mobiliario').addEventListener('change', (e) => {
   furnitureGroup.visible = e.target.checked;
+  if (!e.target.checked) {
+    fiSetHover(null);
+    fiCard.classList.add('hidden');
+  }
 });
 document.getElementById('t-puertas').addEventListener('change', (e) => {
   doorsGroup.visible = e.target.checked;
+  document.getElementById('door-state').disabled = !e.target.checked;
+  document.getElementById('door-state-row').style.opacity = e.target.checked ? '1' : '0.45';
+});
+document.getElementById('door-state').addEventListener('change', (e) => {
+  buildDoors(e.target.value);
+});
+document.getElementById('t-mediciones').addEventListener('change', (e) => {
+  medidasGroup.visible = e.target.checked;
 });
 
 // --- Bucle principal -------------------------------------------------------------
@@ -690,6 +1042,13 @@ function animate() {
     camera.position.y = EYE_HEIGHT;
     camera.rotation.set(pitch, yaw, 0);
   } else if (mode === 'orbit' && controls.enabled && !tween.active) {
+    // Flechas: desplazar la vista (pan) alrededor del objetivo
+    let dR = 0, dU = 0;
+    if (keys['ArrowLeft']) dR -= 1;
+    if (keys['ArrowRight']) dR += 1;
+    if (keys['ArrowUp']) dU += 1;
+    if (keys['ArrowDown']) dU -= 1;
+    if (dR || dU) panBy(dR, dU);
     controls.update();
   }
 
