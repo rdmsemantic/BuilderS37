@@ -29,18 +29,21 @@ camera.position.set(720, 680, 760);
 camera.rotation.order = 'YXZ';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_MOBILE ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 appEl.appendChild(renderer.domElement);
 
-// Entorno PBR: reflejos y luz indirecta suaves (sin assets externos)
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-pmrem.dispose();
+// Entorno PBR: reflejos y luz indirecta suaves (sin assets externos).
+// En móvil se omite para aligerar el shader.
+if (!IS_MOBILE) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+}
 
 // --- Controles de órbita ------------------------------------------------------
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -84,7 +87,7 @@ scene.add(hemi);
 const sunNE = new THREE.DirectionalLight('#fff2dd', 2.6);   // sol desde el Noreste (balcón, -Z)
 sunNE.position.set(220, 700, -620);
 sunNE.castShadow = true;
-sunNE.shadow.mapSize.set(2048, 2048);
+sunNE.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
 sunNE.shadow.camera.left = -750;
 sunNE.shadow.camera.right = 750;
 sunNE.shadow.camera.top = 750;
@@ -1416,8 +1419,11 @@ function buildMedidas() {
 function box(w, h, d, color, { x, y, z, rough = 0.8 } = {}) {
   const minDim = Math.min(w, h, d);
   const radius = Math.max(0.04, Math.min(1.1, minDim * 0.16));
+  const geo = IS_MOBILE
+    ? new THREE.BoxGeometry(w, h, d)
+    : new RoundedBoxGeometry(w, h, d, 2, radius);
   const m = new THREE.Mesh(
-    new RoundedBoxGeometry(w, h, d, 2, radius),
+    geo,
     new THREE.MeshStandardMaterial({ color, roughness: rough })
   );
   m.position.copy(pos(x, y, z));
@@ -1427,7 +1433,7 @@ function box(w, h, d, color, { x, y, z, rough = 0.8 } = {}) {
 }
 function cyl(rTop, rBot, h, color, p, seg = 24) {
   const m = new THREE.Mesh(
-    new THREE.CylinderGeometry(rTop, rBot, h, seg),
+    new THREE.CylinderGeometry(rTop, rBot, h, IS_MOBILE ? 12 : seg),
     new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
   );
   m.position.copy(pos(p.x, p.y, p.z));
@@ -1436,52 +1442,45 @@ function cyl(rTop, rBot, h, color, p, seg = 24) {
   return m;
 }
 
-// --- Optimización móvil: fusiona mallas estáticas por material ----------------
-// Reduce drásticamente los draw calls del mobiliario sin cambiar el aspecto.
+// --- Optimización móvil: fusiona mallas estáticas por vertex colors ----------
+// Mete el color de cada mueble en los vértices y fusiona todos los opacos
+// aunque tengan colores distintos. Reduce draw calls de cientos a una decena.
 function mergeStaticGroup(group, label) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map();
+  let skipped = 0;
 
   group.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry) return;
+    if (!o.isMesh) return;
+    if (o.isInstancedMesh || !o.visible || !o.geometry) { skipped++; return; }
     const mat = o.material;
-    if (!mat || Array.isArray(mat)) return;
-    if (mat.transparent || (mat.opacity != null && mat.opacity < 1)) return;
+    if (!mat || Array.isArray(mat)) { skipped++; return; }
+    if (mat.transparent || (mat.opacity != null && mat.opacity < 1)) { skipped++; return; }
+    if (mat.type !== 'MeshStandardMaterial') { skipped++; return; }
+    if (mat.vertexColors) { skipped++; return; }
+    if (mat.map || mat.bumpMap || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.emissiveMap) { skipped++; return; }
+    if (mat.alphaTest) { skipped++; return; }
+    if (!mat.depthWrite || !mat.depthTest) { skipped++; return; }
+    if (!o.geometry.attributes.position || !o.geometry.attributes.normal) { skipped++; return; }
 
-    const attrs = Object.keys(o.geometry.attributes).sort().join(',');
-    const key = [
-      mat.type,
-      mat.color ? mat.color.getHexString() : '',
-      mat.roughness != null ? Math.round(mat.roughness * 5) / 5 : '',
-      mat.metalness != null ? Math.round(mat.metalness * 2) / 2 : '',
-      mat.emissive ? mat.emissive.getHexString() : '',
-      mat.emissiveIntensity != null ? mat.emissiveIntensity.toFixed(3) : '',
-      mat.map ? mat.map.uuid : '',
-      mat.bumpMap ? mat.bumpMap.uuid : '',
-      mat.normalMap ? mat.normalMap.uuid : '',
-      mat.roughnessMap ? mat.roughnessMap.uuid : '',
-      mat.metalnessMap ? mat.metalnessMap.uuid : '',
-      mat.emissiveMap ? mat.emissiveMap.uuid : '',
-      mat.side,
-      mat.flatShading ? 1 : 0,
-      mat.vertexColors ? 1 : 0,
-      mat.alphaTest || 0,
-      mat.depthWrite ? 1 : 0,
-      mat.depthTest ? 1 : 0,
-      o.castShadow ? 1 : 0,
-      o.receiveShadow ? 1 : 0,
-      o.renderOrder || 0,
-      attrs,
-    ].join('|');
+    const rough = mat.roughness != null ? Math.round(mat.roughness * 5) / 5 : 0.8;
+    const metal = mat.metalness != null ? Math.round(mat.metalness * 2) / 2 : 0;
+    const emissive = mat.emissive ? mat.emissive.getHexString() : '000000';
+    const emissiveIntensity = mat.emissive
+      ? Math.round((mat.emissiveIntensity != null ? mat.emissiveIntensity : 1) * 10) / 10
+      : 1;
+    const key = [rough, metal, emissive, emissiveIntensity, mat.side, mat.flatShading ? 1 : 0].join('|');
 
     let b = buckets.get(key);
     if (!b) {
       b = {
-        mat,
-        castShadow: o.castShadow,
-        receiveShadow: o.receiveShadow,
-        renderOrder: o.renderOrder || 0,
+        rough,
+        metal,
+        emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+        emissiveIntensity,
+        side: mat.side,
+        flatShading: !!mat.flatShading,
         items: [],
       };
       buckets.set(key, b);
@@ -1496,9 +1495,21 @@ function mergeStaticGroup(group, label) {
 
     const geos = [];
     for (const o of b.items) {
+      const col = o.material.color || new THREE.Color(0xffffff);
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       g.applyMatrix4(o.matrixWorld);
       g.applyMatrix4(inv);
+      for (const name of Object.keys(g.attributes)) {
+        if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      }
+      const n = g.attributes.position.count;
+      const colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geos.push(g);
     }
 
@@ -1510,17 +1521,33 @@ function mergeStaticGroup(group, label) {
       continue;
     }
 
+    const mergedMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      color: 0xffffff,
+      roughness: b.rough,
+      metalness: b.metal,
+      emissive: b.emissive,
+      emissiveIntensity: b.emissiveIntensity,
+      side: b.side,
+      flatShading: b.flatShading,
+    });
+
     for (const o of b.items) o.parent.remove(o);
-    const mesh = new THREE.Mesh(merged, b.mat);
-    mesh.castShadow = b.castShadow;
-    mesh.receiveShadow = b.receiveShadow;
-    mesh.renderOrder = b.renderOrder;
+    const mesh = new THREE.Mesh(merged, mergedMat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     group.add(mesh);
     for (const g of geos) g.dispose();
     after += 1;
     mergedGroups++;
   }
-  console.info(`[móvil] ${label}: ${before} -> ${after} (fusionadas ${mergedGroups}, sueltas ${singles}, fallidas ${failed})`);
+
+  // En móvil no queremos sombras de mobiliario, tampoco en las mallas no fusionadas
+  group.traverse((o) => {
+    if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; }
+  });
+
+  console.info(`[móvil] ${label}: ${before} -> ${after} (grupos ${mergedGroups}, sueltas ${singles}, fallidas ${failed}, omitidas ${skipped})`);
 }
 
 function buildFurniture() {
