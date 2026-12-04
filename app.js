@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ============================================================================
  * Visor 3D — Calle Santutxu 37, 5º E (Bilbao)
@@ -20,7 +28,7 @@ const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerH
 camera.position.set(720, 680, 760);
 camera.rotation.order = 'YXZ';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -28,6 +36,26 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 appEl.appendChild(renderer.domElement);
+
+// Entorno PBR: reflejos y luz indirecta suaves (sin assets externos)
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+
+// --- Postproceso (Nivel 1) ----------------------------------------------------
+let effectsOn = true;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const ssaoPass = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
+ssaoPass.kernelRadius = 40;      // escena en cm
+ssaoPass.minDistance = 1.5;
+ssaoPass.maxDistance = 150;
+composer.addPass(ssaoPass);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.5, 0.9);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+const smaaPass = new SMAAPass(window.innerWidth, window.innerHeight);
+composer.addPass(smaaPass);
 
 // --- Controles de órbita ------------------------------------------------------
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -50,7 +78,8 @@ const medidasGroup = new THREE.Group();    // capa de mediciones (cotas)
 medidasGroup.visible = false;
 const windowsGroup = new THREE.Group();    // ventanas, persianas y barandilla
 const terraceGroup = new THREE.Group();    // decoración de la terraza
-scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup, windowsGroup, terraceGroup);
+const notesGroup = new THREE.Group();      // anotaciones / chinchetas
+scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup, windowsGroup, terraceGroup, notesGroup);
 
 // Suelo base exterior para recibir sombras
 const ground = new THREE.Mesh(
@@ -85,44 +114,10 @@ sunSE.position.set(560, 640, 640);
 scene.add(sunSE);
 scene.add(sunSE.target);
 
-// --- Modos de iluminación (día / atardecer / noche) ---------------------------
-const LIGHT_MODES = {
-  dia: {
-    hemi: 0.85, hemiSky: '#fff6e8', hemiGround: '#b0a899',
-    sunNE: 2.6, sunNEcolor: '#fff2dd', sunSE: 1.1, sunSEcolor: '#e9ecff',
-    bg: '#e7e4dc', ground: '#cfc9bc', plafon: 0.08, lamp: 0.1, exposure: 1.1,
-  },
-  atardecer: {
-    hemi: 0.32, hemiSky: '#ffd9b0', hemiGround: '#8a7460',
-    sunNE: 0.7, sunNEcolor: '#ff9d5c', sunSE: 0.4, sunSEcolor: '#ffc38a',
-    bg: '#e9b184', ground: '#b08a68', plafon: 0.2, lamp: 0.3, exposure: 1.05,
-  },
-  noche: {
-    hemi: 0.35, hemiSky: '#5b6f94', hemiGround: '#232a38',
-    sunNE: 0, sunNEcolor: '#ff9d5c', sunSE: 0, sunSEcolor: '#ffc38a',
-    bg: '#070b12', ground: '#1a1f26', plafon: 0.4, lamp: 0.6, exposure: 1.0,
-  },
-};
-let lightingMode = 'dia';
+// --- Estado de iluminación ----------------------------------------------------
+let lightingMode = 'custom';
 const interiorLights = [];
-
-function applyLighting(mode) {
-  const m = LIGHT_MODES[mode] || LIGHT_MODES.dia;
-  lightingMode = mode;
-  hemi.intensity = m.hemi;
-  hemi.color.set(m.hemiSky);
-  hemi.groundColor.set(m.hemiGround);
-  sunNE.intensity = m.sunNE;
-  sunNE.color.set(m.sunNEcolor);
-  sunSE.intensity = m.sunSE;
-  sunSE.color.set(m.sunSEcolor);
-  scene.background.set(m.bg);
-  ground.material.color.set(m.ground);
-  renderer.toneMappingExposure = m.exposure;
-  for (const l of interiorLights) {
-    l.light.intensity = l.base * (l.plafon ? m.plafon : m.lamp);
-  }
-}
+const envMaterials = [];
 
 function collectInteriorLights() {
   interiorLights.length = 0;
@@ -236,20 +231,31 @@ function stoneTexture() {
   });
 }
 
+// Relieve sutil para paredes (ruido en escala de grises)
+const wallBump = makeCanvas(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) {
+    const v = 110 + Math.floor(Math.random() * 40);
+    ctx.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.5)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+  }
+});
+wallBump.repeat.set(1 / 80, 1 / 80);
+
 // Materiales
 const woodTex = woodTexture(); woodTex.repeat.set(1 / 80, 1 / 80);
 const tileTex = tileTexture(); tileTex.repeat.set(1 / 60, 1 / 60);
 const stoneTex = stoneTexture(); stoneTex.repeat.set(1 / 40, 1 / 40);
 
 const MATERIALS = {
-  'Suelo_Tarima_Vivienda': new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.42, metalness: 0.05 }),
-  'Suelo_Bano':           new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, metalness: 0.0 }),
-  'Suelo_Cocina':         new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, metalness: 0.0 }),
-  'Suelo_Balcon_NE':      new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 1.0, metalness: 0.0 }),
-  'Muros_Exteriores':     new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.85, metalness: 0.0 }),
-  'Tabiques_Interiores':  new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.85, metalness: 0.0 }),
+  'Suelo_Tarima_Vivienda': new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodTex, bumpScale: 0.5, roughness: 0.42, metalness: 0.05 }),
+  'Suelo_Bano':           new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.3, roughness: 0.9, metalness: 0.0 }),
+  'Suelo_Cocina':         new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.3, roughness: 0.9, metalness: 0.0 }),
+  'Suelo_Balcon_NE':      new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.5, roughness: 1.0, metalness: 0.0 }),
+  'Muros_Exteriores':     new THREE.MeshStandardMaterial({ color: '#f4f3ef', bumpMap: wallBump, bumpScale: 0.12, roughness: 0.85, metalness: 0.0 }),
+  'Tabiques_Interiores':  new THREE.MeshStandardMaterial({ color: '#f4f3ef', bumpMap: wallBump, bumpScale: 0.12, roughness: 0.85, metalness: 0.0 }),
   'Antepecho_Balcon_NE':  new THREE.MeshStandardMaterial({ color: '#d0d3d4', roughness: 0.7, metalness: 0.0 }),
-  'Pilares_y_Bajante':    new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.85, metalness: 0.0 }),
+  'Pilares_y_Bajante':    new THREE.MeshStandardMaterial({ color: '#f4f3ef', bumpMap: wallBump, bumpScale: 0.12, roughness: 0.85, metalness: 0.0 }),
 };
 
 const EDGE_GROUPS = ['Muros_Exteriores', 'Tabiques_Interiores', 'Antepecho_Balcon_NE', 'Pilares_y_Bajante'];
@@ -367,7 +373,7 @@ loader.load('./Piso_Santutxu_37_5E_Estructura.obj?v=' + Date.now(), (obj) => {
   for (const mesh of meshes) {
     const mat = MATERIALS[mesh.name];
     if (!mat) continue;
-    if (mat.map) applyPlanarUVs(mesh.geometry);
+    if (mat.map || mat.bumpMap) applyPlanarUVs(mesh.geometry);
     mesh.material = mat;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -413,8 +419,23 @@ function buildWorld() {
   buildSalita();
   buildMedidas();
   setupCameraPresets();
+
+  // Intensidad del entorno PBR (que no lave los colores)
+  scene.traverse((o) => {
+    if (o.isMesh && o.material) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m.isMeshStandardMaterial) {
+          m.envMapIntensity = 0.25;
+          envMaterials.push(m);
+        }
+      }
+    }
+  });
+
   collectInteriorLights();
-  applyLighting(lightingMode);
+  applyTime(12);
+  loadState();
 }
 
 // --- Puertas blancas ----------------------------------------------------------
@@ -1175,8 +1196,10 @@ function buildMedidas() {
 
 // --- Mobiliario esquemático ---------------------------------------------------
 function box(w, h, d, color, { x, y, z, rough = 0.8 } = {}) {
+  const minDim = Math.min(w, h, d);
+  const radius = Math.max(0.04, Math.min(1.1, minDim * 0.16));
   const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
+    new RoundedBoxGeometry(w, h, d, 2, radius),
     new THREE.MeshStandardMaterial({ color, roughness: rough })
   );
   m.position.copy(pos(x, y, z));
@@ -1941,7 +1964,7 @@ document.getElementById('fi-close').addEventListener('click', () => {
 });
 
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (mode !== 'orbit' || measureMode || (!furnitureGroup.visible && !terraceGroup.visible)) { fiSetHover(null); return; }
+  if (mode !== 'orbit' || measureMode || noteMode || (!furnitureGroup.visible && !terraceGroup.visible)) { fiSetHover(null); return; }
   const hits = fiHits(e);
   fiSetHover(hits.length ? fiItemAt(hits[0].point) : null);
 });
@@ -1956,7 +1979,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const d = fiDown; fiDown = null;
   if (!d || d.b !== 0 || e.button !== 0) return;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 700) return;
-  if (mode !== 'orbit' || measureMode || (!furnitureGroup.visible && !terraceGroup.visible)) return;
+  if (mode !== 'orbit' || measureMode || noteMode || (!furnitureGroup.visible && !terraceGroup.visible)) return;
   const hits = fiHits(e);
   const hit = hits.length ? fiItemAt(hits[0].point) : null;
   if (hit) fiShow(hit); else fiCard.classList.add('hidden');
@@ -1972,12 +1995,49 @@ document.getElementById('mode-btn').addEventListener('click', () => {
   setMode(mode === 'orbit' ? 'walk' : 'orbit');
 });
 
-// Modos de iluminación
-document.querySelectorAll('.light').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    applyLighting(btn.dataset.light);
-    document.querySelectorAll('.light').forEach((b) => b.classList.toggle('active', b === btn));
-  });
+// Hora, tour, recursos y estado
+document.getElementById('hour-range').addEventListener('input', (e) => applyTime(parseFloat(e.target.value)));
+document.getElementById('tour-btn').addEventListener('click', () => { if (tourTimer) stopTour(); else startTour(); });
+document.getElementById('shot-btn').addEventListener('click', captureView);
+document.getElementById('plan-btn').addEventListener('click', capturePlan);
+document.getElementById('list-btn').addEventListener('click', openList);
+document.getElementById('list-close').addEventListener('click', () => document.getElementById('list-modal').classList.add('hidden'));
+document.getElementById('list-csv').addEventListener('click', exportCSV);
+document.getElementById('share-btn').addEventListener('click', shareView);
+document.getElementById('reset-btn').addEventListener('click', resetView);
+document.getElementById('note-btn').addEventListener('click', () => setNoteMode(!noteMode));
+document.getElementById('notes-btn').addEventListener('click', openNotes);
+document.getElementById('notes-close').addEventListener('click', () => document.getElementById('notes-modal').classList.add('hidden'));
+document.getElementById('t-notas').addEventListener('change', (e) => { notesGroup.visible = e.target.checked; });
+document.getElementById('work-btn').addEventListener('click', () => setWorkMode(!workMode));
+renderer.domElement.addEventListener('pointerdown', () => { if (tourTimer) stopTour(); });
+window.addEventListener('keydown', (e) => { if (tourTimer && /^(Key|Arrow)/.test(e.code)) stopTour(); });
+document.getElementById('hud').addEventListener('change', scheduleSave);
+controls.addEventListener('end', scheduleSave);
+
+// Clic: colocar anotación o abrir una existente
+renderer.domElement.addEventListener('click', (e) => {
+  if (mode !== 'orbit' || measureMode) return;
+  if (noteMode) {
+    const p = pickNotePoint(e);
+    if (!p) return;
+    const text = window.prompt('Nota:', '');
+    if (text && text.trim()) {
+      notes.push({ x: p.x, y: p.y, z: p.z, text: text.trim() });
+      renderNotes();
+      scheduleSave();
+      toast('Nota añadida');
+    }
+    return;
+  }
+  if (!notesGroup.visible || !notes.length) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const px = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  const py = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(px, py), camera);
+  const hits = ray.intersectObject(notesGroup, true).filter((h) => h.object.userData.noteIndex != null);
+  if (hits.length) setNoteCard(hits[0].object.userData.noteIndex);
 });
 
 const meshRefs = {};
@@ -2023,12 +2083,395 @@ document.getElementById('t-terraza').addEventListener('change', (e) => {
 document.getElementById('t-mediciones').addEventListener('change', (e) => {
   medidasGroup.visible = e.target.checked;
 });
+document.getElementById('t-effects').addEventListener('change', (e) => {
+  effectsOn = e.target.checked;
+});
 
 // --- Bucle principal -------------------------------------------------------------
 const clock = new THREE.Clock();
 const MOVE_SPEED = 170;   // cm/s
 
 function smoothstep(t) { return t * t * (3 - 2 * t); }
+
+// --- Hora del día, tour, capturas, lista de mobiliario y estado --------------
+let currentHour = 12;
+const MODE_HOUR = { dia: 12, atardecer: 19, noche: 22 };
+
+function smoothRange(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function hourPhase(h) {
+  if (h < 8) return 'Amanecer';
+  if (h < 17) return 'Día';
+  if (h < 20) return 'Atardecer';
+  return 'Noche';
+}
+
+function updateHourLabel() {
+  const v = document.getElementById('hour-val');
+  if (!v) return;
+  const hh = Math.floor(currentHour), mm = Math.round((currentHour - hh) * 60);
+  v.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${hourPhase(currentHour)}`;
+}
+
+function applyTime(h) {
+  lightingMode = 'custom';
+  currentHour = h;
+  const day = smoothRange(5.5, 8, h) * (1 - smoothRange(17, 20, h));
+  const az = Math.PI * (Math.min(Math.max(h, 6), 18) - 6) / 12;
+  sunNE.position.set(Math.cos(az) * 900, 140 + day * 780, -420);
+  sunNE.intensity = 2.6 * Math.pow(day, 0.6);
+  sunSE.intensity = 0.05 + 0.35 * day;
+  const sunCol = new THREE.Color('#ff8a4c').lerp(new THREE.Color('#fff2dd'), smoothRange(0.15, 0.8, day));
+  sunNE.color.copy(sunCol);
+  sunSE.color.copy(sunCol).lerp(new THREE.Color('#e9ecff'), 0.5);
+  hemi.intensity = 0.3 + 0.55 * day;
+  hemi.color.copy(new THREE.Color('#5b6f94').lerp(new THREE.Color('#fff6e8'), day)
+    .lerp(new THREE.Color('#ffcf9e'), (1 - smoothRange(0.2, 0.7, day)) * 0.5));
+  hemi.groundColor.copy(new THREE.Color('#232a38').lerp(new THREE.Color('#b0a899'), day));
+  scene.background.copy(
+    new THREE.Color('#070b12').lerp(new THREE.Color('#e9b184'), smoothRange(0, 0.35, day))
+      .lerp(new THREE.Color('#e7e4dc'), smoothRange(0.35, 1, day))
+  );
+  ground.material.color.copy(new THREE.Color('#1a1f26').lerp(new THREE.Color('#cfc9bc'), day));
+  renderer.toneMappingExposure = 1.0 + 0.1 * day;
+  const fPl = 0.08 + 0.32 * (1 - day);
+  const fLamp = 0.1 + 0.5 * (1 - day);
+  for (const l of interiorLights) l.light.intensity = l.base * (l.plafon ? fPl : fLamp);
+  const envInt = 0.05 + 0.22 * day;
+  for (const m of envMaterials) m.envMapIntensity = envInt;
+  const range = document.getElementById('hour-range');
+  if (range) range.value = String(h);
+  updateHourLabel();
+  scheduleSave();
+}
+
+// --- Tour guiado --------------------------------------------------------------
+const TOUR_STEPS = [
+  { cam: 'salita', title: 'Salón · balcón' },
+  { cam: 'cocina', title: 'Cocina' },
+  { cam: 'dorm', title: 'Dormitorio principal' },
+  { cam: 'estudio', title: 'Estudio' },
+  { cam: 'hab2', title: 'Habitación de invitados' },
+  { cam: 'bano', title: 'Baño' },
+  { cam: 'vestibulo', title: 'Vestíbulo' },
+  { cam: 'balcon', title: 'Balcón · terraza' },
+  { cam: 'planta', title: 'Planta general' },
+];
+let tourIndex = -1, tourTimer = null;
+
+function startTour() {
+  if (mode === 'walk') setMode('orbit');
+  tourIndex = -1;
+  const cap = document.getElementById('tour-caption');
+  cap.classList.remove('hidden');
+  document.getElementById('tour-btn').classList.add('active');
+  nextTour();
+}
+function nextTour() {
+  tourIndex++;
+  if (tourIndex >= TOUR_STEPS.length) { stopTour(); return; }
+  const step = TOUR_STEPS[tourIndex];
+  const preset = CAMERA_PRESETS[step.cam];
+  if (preset) { const { p, t } = preset(); flyTo(p, t); }
+  const cap = document.getElementById('tour-caption');
+  cap.textContent = step.title;
+  cap.classList.add('show');
+  tourTimer = setTimeout(nextTour, 4500);
+}
+function stopTour() {
+  clearTimeout(tourTimer);
+  tourTimer = null;
+  tourIndex = -1;
+  const cap = document.getElementById('tour-caption');
+  cap.classList.remove('show');
+  cap.classList.add('hidden');
+  document.getElementById('tour-btn').classList.remove('active');
+}
+
+// --- Capturas ----------------------------------------------------------------
+function downloadURL(url, name) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+function captureView() {
+  if (effectsOn) composer.render();
+  else renderer.render(scene, camera);
+  downloadURL(renderer.domElement.toDataURL('image/png'), 'santutxu-vista.png');
+  toast('Vista guardada como PNG');
+}
+function capturePlan() {
+  const w = window.innerWidth, h = window.innerHeight, aspect = w / h;
+  const half = 650;
+  const ortho = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.1, 5000);
+  ortho.position.set(0, 2000, 0);
+  ortho.up.set(0, 0, -1);
+  ortho.lookAt(0, 0, 0);
+  const prevBg = scene.background.clone();
+  scene.background.set('#f2efe9');
+  renderer.render(scene, ortho);
+  downloadURL(renderer.domElement.toDataURL('image/png'), 'santutxu-plano.png');
+  scene.background.copy(prevBg);
+  renderer.render(scene, camera);
+  toast('Plano cenital guardado');
+}
+
+// --- Lista de mobiliario ------------------------------------------------------
+const LIST_GROUPS = [
+  ['Salita', () => SALITA_ITEMS],
+  ['Cocina', () => FURNITURE_ITEMS],
+  ['Dormitorio principal', () => BEDROOM_ITEMS],
+  ['Baño', () => BATHROOM_ITEMS],
+  ['Estudio', () => STUDY_ITEMS],
+  ['Habitación de invitados', () => GUEST_ROOM_ITEMS],
+  ['Vestíbulo', () => VESTIBULE_ITEMS],
+  ['Terraza', () => TERRACE_ITEMS],
+];
+
+function itemDims(it) {
+  const b = (it.boxes && it.boxes[0]) || it.box;
+  const w = b[1] - b[0], d = b[5] - b[4], h = b[3] - b[2];
+  const f = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  return [f(w), f(d), f(h)];
+}
+
+function openList() {
+  const body = document.getElementById('list-body');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let html = '<table><thead><tr><th>Mueble</th><th>Ancho</th><th>Fondo</th><th>Alto</th><th>Color</th><th>Nota</th></tr></thead><tbody>';
+  for (const [group, getItems] of LIST_GROUPS) {
+    html += `<tr class="group"><td colspan="6">${esc(group)}</td></tr>`;
+    for (const it of getItems()) {
+      const [w, d, h] = itemDims(it);
+      html += `<tr><td>${esc(it.name)}</td><td class="num">${w} cm</td><td class="num">${d} cm</td><td class="num">${h} cm</td><td>${esc(it.colorName || '')}</td><td>${esc(it.note || '')}</td></tr>`;
+    }
+  }
+  html += '</tbody></table>';
+  body.innerHTML = html;
+  document.getElementById('list-modal').classList.remove('hidden');
+}
+
+function exportCSV() {
+  const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['Estancia', 'Mueble', 'Ancho (cm)', 'Fondo (cm)', 'Alto (cm)', 'Color', 'Nota']];
+  for (const [group, getItems] of LIST_GROUPS) {
+    for (const it of getItems()) {
+      const [w, d, h] = itemDims(it);
+      rows.push([group, it.name, w, d, h, it.colorName || '', it.note || '']);
+    }
+  }
+  const csv = rows.map((r) => r.map(q).join(';')).join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  downloadURL(url, 'santutxu-mobiliario.csv');
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('CSV descargado');
+}
+
+// --- Anotaciones --------------------------------------------------------------
+let notes = [];
+let noteMode = false;
+
+const NOTE_LABELS = [];
+function renderNotes() {
+  notesGroup.clear();
+  NOTE_LABELS.length = 0;
+  notes.forEach((n, i) => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#e2574c', emissive: '#e2574c', emissiveIntensity: 0.7, roughness: 0.4 }));
+    dot.position.set(n.x, n.y, n.z);
+    dot.userData.noteIndex = i;
+    notesGroup.add(dot);
+    const short = n.text.length > 24 ? n.text.slice(0, 23) + '…' : n.text;
+    const label = makeLabel(String(i + 1), short, { scale: 0.42, bg: 'rgba(200,60,50,0.92)', accent: '#ffffff' });
+    label.position.set(n.x, n.y + 16, n.z);
+    notesGroup.add(label);
+    NOTE_LABELS.push(label);
+  });
+}
+
+function setNoteMode(on) {
+  noteMode = on;
+  const btn = document.getElementById('note-btn');
+  if (btn) btn.classList.toggle('active', on);
+  renderer.domElement.style.cursor = on ? 'crosshair' : (measureMode ? 'crosshair' : 'grab');
+  if (on) toast('Haz clic en la escena para colocar la nota');
+}
+
+function pickNotePoint(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const px = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  const py = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(px, py), camera);
+  const groups = [modelGroup, furnitureGroup, terraceGroup, windowsGroup].filter((g) => g.visible);
+  const hits = ray.intersectObjects(groups, true).filter((h) => h.object.isMesh && h.object.visible);
+  return hits.length ? hits[0].point : null;
+}
+
+function openNotes() {
+  const body = document.getElementById('notes-body');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  if (!notes.length) {
+    body.innerHTML = '<div class="fi-note">No hay anotaciones. Pulsa «Añadir nota» y haz clic en la escena.</div>';
+  } else {
+    body.innerHTML = notes.map((n, i) =>
+      `<div class="note-row"><span class="note-num">${i + 1}</span>` +
+      `<input class="note-input" data-i="${i}" value="${esc(n.text)}">` +
+      `<button class="note-del" data-i="${i}">Borrar</button></div>`
+    ).join('');
+    body.querySelectorAll('.note-input').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const i = +inp.dataset.i;
+        const v = inp.value.trim();
+        if (v) { notes[i].text = v; renderNotes(); scheduleSave(); }
+      });
+    });
+    body.querySelectorAll('.note-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        notes.splice(+btn.dataset.i, 1);
+        renderNotes();
+        openNotes();
+        scheduleSave();
+      });
+    });
+  }
+  document.getElementById('notes-modal').classList.remove('hidden');
+}
+
+function setNoteCard(index) {
+  const n = notes[index];
+  if (!n) return;
+  document.getElementById('fi-name').textContent = `Nota ${index + 1}`;
+  document.getElementById('fi-body').innerHTML = `<div class="fi-note">${String(n.text)}</div>`;
+  document.getElementById('fi-card').classList.remove('hidden');
+}
+
+// --- Modo obra (solo estructura + cotas) --------------------------------------
+let workMode = false;
+function setLayerChecked(id, val) {
+  const el = document.getElementById(id);
+  if (el && el.checked !== val) { el.checked = val; el.dispatchEvent(new Event('change')); }
+}
+function setWorkMode(on) {
+  workMode = on;
+  if (on) {
+    setLayerChecked('t-mobiliario', false);
+    setLayerChecked('t-terraza', false);
+    setLayerChecked('t-etiquetas', true);
+    setLayerChecked('t-mediciones', true);
+    setLayerChecked('t-puertas', true);
+    setLayerChecked('t-ventanas', true);
+    setLayerChecked('t-notas', true);
+  } else {
+    setLayerChecked('t-mobiliario', true);
+    setLayerChecked('t-terraza', true);
+    setLayerChecked('t-etiquetas', false);
+    setLayerChecked('t-mediciones', false);
+  }
+  const btn = document.getElementById('work-btn');
+  if (btn) btn.classList.toggle('active', on);
+  scheduleSave();
+}
+
+// --- Guardar / compartir estado -----------------------------------------------
+const STATE_KEY = 'santutxu37_5e_state_v1';
+let saveTimer = null;
+
+function currentState() {
+  const layers = {};
+  for (const id of ['t-muros', 't-tabiques', 't-etiquetas', 't-mobiliario', 't-puertas', 't-ventanas', 't-terraza', 't-mediciones', 't-notas', 't-effects']) {
+    const el = document.getElementById(id);
+    if (el) layers[id] = el.checked;
+  }
+  return {
+    cam: camera.position.toArray().map((v) => Math.round(v * 10) / 10),
+    tgt: controls.target.toArray().map((v) => Math.round(v * 10) / 10),
+    layers,
+    doors: doorState,
+    light: lightingMode,
+    hour: currentHour,
+    notes: notes.map((n) => ({ x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, z: Math.round(n.z * 10) / 10, text: n.text })),
+  };
+}
+
+function applyState(s) {
+  if (!s) return;
+  if (Array.isArray(s.cam) && Array.isArray(s.tgt)) {
+    camera.position.fromArray(s.cam);
+    controls.target.fromArray(s.tgt);
+    controls.update();
+  }
+  if (s.layers) {
+    for (const [id, val] of Object.entries(s.layers)) {
+      const el = document.getElementById(id);
+      if (el) { el.checked = !!val; el.dispatchEvent(new Event('change')); }
+    }
+  }
+  if (s.doors) {
+    const el = document.getElementById('door-state');
+    if (el) { el.value = s.doors; el.dispatchEvent(new Event('change')); }
+  }
+  if (Array.isArray(s.notes)) {
+    notes = s.notes;
+    renderNotes();
+  }
+  if (s.light === 'custom' && typeof s.hour === 'number') {
+    applyTime(s.hour);
+  } else if (s.light && MODE_HOUR[s.light] != null) {
+    applyTime(MODE_HOUR[s.light]);
+  }
+}
+
+function saveState() {
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(currentState())); } catch (e) { /* noop */ }
+}
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveState, 400);
+}
+function loadState() {
+  let s = null;
+  const m = location.hash.match(/^#s=(.+)$/);
+  if (m) {
+    try { s = JSON.parse(atob(m[1])); } catch (e) { s = null; }
+  }
+  if (!s) {
+    try { s = JSON.parse(localStorage.getItem(STATE_KEY)); } catch (e) { s = null; }
+  }
+  if (s) applyState(s);
+  if (m) history.replaceState(null, '', location.pathname);
+}
+function shareView() {
+  const url = location.origin + location.pathname + '#s=' + btoa(JSON.stringify(currentState()));
+  const done = () => toast('Enlace copiado al portapapeles');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done, () => prompt('Copia el enlace:', url));
+  } else {
+    prompt('Copia el enlace:', url);
+  }
+}
+function resetView() {
+  try { localStorage.removeItem(STATE_KEY); } catch (e) { /* noop */ }
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
 
 function animate() {
   requestAnimationFrame(animate);
@@ -2043,6 +2486,7 @@ function animate() {
     if (tween.t >= 1) {
       tween.active = false;
       controls.enabled = (mode === 'orbit') && !measureMode;
+      scheduleSave();
     }
     camera.lookAt(controls.target);
   }
@@ -2077,13 +2521,15 @@ function animate() {
     controls.update();
   }
 
-  renderer.render(scene, camera);
+  if (effectsOn) composer.render();
+  else renderer.render(scene, camera);
 }
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 animate();
