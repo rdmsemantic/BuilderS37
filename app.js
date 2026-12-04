@@ -85,6 +85,82 @@ sunSE.position.set(560, 640, 640);
 scene.add(sunSE);
 scene.add(sunSE.target);
 
+// --- Modos de iluminación (día / atardecer / noche) ---------------------------
+const LIGHT_MODES = {
+  dia: {
+    hemi: 0.85, hemiSky: '#fff6e8', hemiGround: '#b0a899',
+    sunNE: 2.6, sunNEcolor: '#fff2dd', sunSE: 1.1, sunSEcolor: '#e9ecff',
+    bg: '#e7e4dc', ground: '#cfc9bc', plafon: 0.08, lamp: 0.1, exposure: 1.1,
+  },
+  atardecer: {
+    hemi: 0.32, hemiSky: '#ffd9b0', hemiGround: '#8a7460',
+    sunNE: 0.7, sunNEcolor: '#ff9d5c', sunSE: 0.4, sunSEcolor: '#ffc38a',
+    bg: '#e9b184', ground: '#b08a68', plafon: 0.2, lamp: 0.3, exposure: 1.05,
+  },
+  noche: {
+    hemi: 0.35, hemiSky: '#5b6f94', hemiGround: '#232a38',
+    sunNE: 0, sunNEcolor: '#ff9d5c', sunSE: 0, sunSEcolor: '#ffc38a',
+    bg: '#070b12', ground: '#1a1f26', plafon: 0.4, lamp: 0.6, exposure: 1.0,
+  },
+};
+let lightingMode = 'dia';
+const interiorLights = [];
+
+function applyLighting(mode) {
+  const m = LIGHT_MODES[mode] || LIGHT_MODES.dia;
+  lightingMode = mode;
+  hemi.intensity = m.hemi;
+  hemi.color.set(m.hemiSky);
+  hemi.groundColor.set(m.hemiGround);
+  sunNE.intensity = m.sunNE;
+  sunNE.color.set(m.sunNEcolor);
+  sunSE.intensity = m.sunSE;
+  sunSE.color.set(m.sunSEcolor);
+  scene.background.set(m.bg);
+  ground.material.color.set(m.ground);
+  renderer.toneMappingExposure = m.exposure;
+  for (const l of interiorLights) {
+    l.light.intensity = l.base * (l.plafon ? m.plafon : m.lamp);
+  }
+}
+
+function collectInteriorLights() {
+  interiorLights.length = 0;
+  scene.traverse((o) => {
+    if (o.isPointLight) {
+      // La escena está en cm: la atenuación 1/d² exige escalar la intensidad ×100²
+      interiorLights.push({ light: o, base: o.intensity * 10000, plafon: o.userData.plafon === true });
+    }
+  });
+}
+
+// --- Plafones LED circulares --------------------------------------------------
+const CEILING_LIGHTS = [
+  { x: 236, z: 367, d: 45, i: 55, c: '#ffd9b3' },  // estudio · 48 W
+  { x: 522, z: 367, d: 45, i: 55, c: '#ffd9b3' },  // hab. 2 · 48 W
+  { x: 808, z: 416, d: 60, i: 80, c: '#ffd9b3' },  // salita · 72 W
+  { x: 470, z: 588, d: 25, i: 24, c: '#ffd9b3' },  // pasillo · 18 W
+  { x: 340, z: 748, d: 25, i: 24, c: '#ffd9b3' },  // vestíbulo · 18 W
+  { x: 488, z: 740, d: 30, i: 30, c: '#f2f6ff' },  // baño · 24 W (4000 K)
+  { x: 454, z: 1006, d: 40, i: 42, c: '#f2f6ff' }, // cocina · 36 W (4000 K)
+  { x: 790, z: 800, d: 45, i: 55, c: '#ffd9b3' },  // dormitorio · 48 W
+];
+
+function buildCeilingLights() {
+  const discMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff', emissive: '#fff4dc', emissiveIntensity: 0.7, roughness: 0.4,
+  });
+  for (const cl of CEILING_LIGHTS) {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(cl.d / 2, cl.d / 2, 1.2, 32), discMat);
+    disc.position.copy(pos(cl.x, 250, cl.z));
+    scene.add(disc);
+    const light = new THREE.PointLight(cl.c, cl.i, 0, 2);
+    light.position.copy(pos(cl.x, 240, cl.z));
+    light.userData.plafon = true;
+    scene.add(light);
+  }
+}
+
 // --- Utilidades --------------------------------------------------------------
 function makeCanvas(w, h, draw) {
   const c = document.createElement('canvas');
@@ -258,17 +334,6 @@ const ROOMS = [
   { id: 'balcon',  name: 'Balcón',               area: '7,80 m²',  x: 522, z: 140,  label: true,  cam: false },
 ];
 
-// Puntos de luz interior (Y = 235 cm)
-const LIGHT_POINTS = [
-  { x: 236, z: 367 },  // Estudio
-  { x: 522, z: 367 },  // Habitación 2
-  { x: 808, z: 416 },  // Salita
-  { x: 340, z: 700 },  // Pasillo
-  { x: 488, z: 740 },  // Baño
-  { x: 454, z: 1006 }, // Cocina
-  { x: 790, z: 800 },  // Dormitorio principal
-];
-
 // --- Estado de interacción ----------------------------------------------------
 let mode = 'orbit';           // 'orbit' | 'walk'
 let measureMode = false;
@@ -328,12 +393,7 @@ loader.load('./Piso_Santutxu_37_5E_Estructura.obj?v=' + Date.now(), (obj) => {
 
 // --- Construcción de luces, etiquetas, mobiliario y cámaras -------------------
 function buildWorld() {
-  // Puntos de luz cálidos
-  for (const lp of LIGHT_POINTS) {
-    const light = new THREE.PointLight('#ffd9b3', 55, 0, 2);
-    light.position.copy(pos(lp.x, 235, lp.z));
-    scene.add(light);
-  }
+  buildCeilingLights();
 
   // Etiquetas de estancias
   for (const r of ROOMS) {
@@ -353,6 +413,8 @@ function buildWorld() {
   buildSalita();
   buildMedidas();
   setupCameraPresets();
+  collectInteriorLights();
+  applyLighting(lightingMode);
 }
 
 // --- Puertas blancas ----------------------------------------------------------
@@ -1335,6 +1397,12 @@ function buildKitchen() {
   // ---- Muebles altos ----
   box(250.5, 55, 33, blanc, { x: 505.25, y: 202.5, z: 884.5, rough: 0.3 }); // norte
   box(33, 55, 50, blanc, { x: 614, y: 202.5, z: 926, rough: 0.3 });   // este (mitad norte)
+  { // tira LED bajo los muebles altos (luz de trabajo)
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(250, 1, 2),
+      new THREE.MeshStandardMaterial({ color: '#fff6e2', emissive: '#ffcf80', emissiveIntensity: 0.9 }));
+    strip.position.copy(pos(505.25, 174.5, 902));
+    furnitureGroup.add(strip);
+  }
 
   // Termo eléctrico 75 L en el hueco liberado (Z 951-1002,5)
   {
@@ -1902,6 +1970,14 @@ document.getElementById('collapse-btn').addEventListener('click', () => {
 });
 document.getElementById('mode-btn').addEventListener('click', () => {
   setMode(mode === 'orbit' ? 'walk' : 'orbit');
+});
+
+// Modos de iluminación
+document.querySelectorAll('.light').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    applyLighting(btn.dataset.light);
+    document.querySelectorAll('.light').forEach((b) => b.classList.toggle('active', b === btn));
+  });
 });
 
 const meshRefs = {};
