@@ -348,6 +348,9 @@ function buildWorld() {
   buildWindows();
   buildTerrace();
   buildVestibulo();
+  buildEstudio();
+  buildGuestRoom();
+  buildSalita();
   buildMedidas();
   setupCameraPresets();
 }
@@ -699,6 +702,361 @@ function buildVestibulo() {
   const lamp = new THREE.PointLight('#ffd9a3', 12, 220, 2);
   lamp.position.copy(pos(392, 214, 760));
   furnitureGroup.add(lamp);
+}
+
+// --- Salita: salón + rincón de costura ----------------------------------------
+function buildSalita() {
+  const madera = '#d8be9c', maderaOsc = '#b99a75', blanco = '#f7f4ee',
+        negro = '#2f3236', beige = '#c9bfb1', salvia = '#9aab9b', terra = '#c47f5c';
+
+  // --- Sofá 3 plazas (pared este) ---
+  box(90, 35, 220, beige, { x: 899.5, y: 17.5, z: 360, rough: 0.85 });
+  box(20, 45, 220, beige, { x: 934.5, y: 57.5, z: 360, rough: 0.85 });     // respaldo
+  for (const cz of [289, 361, 433]) {
+    box(66, 12, 68, '#d6cdc0', { x: 888, y: 41, z: cz, rough: 0.9 });      // cojines
+  }
+  box(70, 18, 12, beige, { x: 889, y: 44, z: 256, rough: 0.85 });          // brazos
+  box(70, 18, 12, beige, { x: 889, y: 44, z: 464, rough: 0.85 });
+  box(26, 24, 8, salvia, { x: 916, y: 56, z: 300, rough: 0.95 });          // cojines deco
+  box(26, 24, 8, terra, { x: 916, y: 56, z: 420, rough: 0.95 });
+
+  // --- Mesa de centro + alfombra ---
+  box(150, 1.5, 220, '#d9cdb9', { x: 795, y: 0.75, z: 390, rough: 1 });
+  box(60, 4, 110, madera, { x: 785, y: 40, z: 370, rough: 0.5 });
+  for (const [lx, lz] of [[760, 320], [810, 320], [760, 420], [810, 420]]) {
+    box(4, 38, 4, maderaOsc, { x: lx, y: 19, z: lz, rough: 0.5 });
+  }
+
+  // --- TV + mueble bajo (pared oeste) ---
+  box(45, 45, 130, blanco, { x: 692.5, y: 22.5, z: 375, rough: 0.45 });
+  for (const dz of [341, 409]) {
+    box(1.5, 18, 60, blanco, { x: 716, y: 15, z: dz, rough: 0.4 });
+    box(1.5, 18, 60, blanco, { x: 716, y: 33, z: dz, rough: 0.4 });
+    box(12, 1.5, 1.5, negro, { x: 717, y: 24, z: dz, rough: 0.35 });
+  }
+  box(3, 60, 100, '#15171b', { x: 672, y: 130, z: 375, rough: 0.25 });     // TV 55"
+  box(1, 56, 96, '#2a3540', { x: 673.6, y: 130, z: 375, rough: 0.1 });
+
+  // --- Rincón de costura (pared sur) ---
+  // Mesa extensible (cerrada a 140, hoja guardada bajo el tablero)
+  box(140, 3, 60, madera, { x: 830, y: 75.5, z: 602, rough: 0.5 });
+  for (const [lx, lz] of [[765, 577], [895, 577], [765, 627], [895, 627]]) {
+    box(5, 74, 5, maderaOsc, { x: lx, y: 37, z: lz, rough: 0.5 });
+  }
+  box(0.8, 0.8, 56, maderaOsc, { x: 860, y: 77.3, z: 602 });               // junta de la hoja
+  box(38, 2, 54, maderaOsc, { x: 870, y: 71, z: 602, rough: 0.5 });        // hoja guardada
+  // Cajonera bajo el extremo este
+  box(38, 70, 52, blanco, { x: 879, y: 35, z: 602, rough: 0.45 });
+  for (const dy of [13, 35, 57]) {
+    box(34, 19, 1.5, blanco, { x: 879, y: dy, z: 575.2, rough: 0.4 });
+    box(14, 1.5, 1.5, negro, { x: 879, y: dy, z: 574, rough: 0.35 });
+  }
+  // Máquina de coser
+  box(40, 5, 22, '#f2efe9', { x: 818, y: 79.5, z: 605, rough: 0.4 });      // base
+  box(22, 20, 14, '#e8e4dc', { x: 808, y: 92, z: 612, rough: 0.4 });       // columna
+  box(36, 8, 12, '#e8e4dc', { x: 818, y: 98, z: 607, rough: 0.4 });        // brazo
+  box(14, 14, 14, '#e8e4dc', { x: 830, y: 91, z: 607, rough: 0.4 });       // cabezal
+  box(1.5, 8, 1.5, '#8a9096', { x: 830, y: 81, z: 605, rough: 0.3 });      // aguja
+  box(16, 1, 10, '#cfd2d4', { x: 830, y: 77.5, z: 605, rough: 0.3 });      // placa
+  {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 2, 18),
+      new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.4 }));
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.copy(pos(798, 92, 612));
+    furnitureGroup.add(wheel);
+  }
+  // Silla de labores
+  box(38, 4, 38, madera, { x: 809, y: 45, z: 564, rough: 0.5 });
+  box(34, 3, 34, terra, { x: 809, y: 48.5, z: 566, rough: 0.95 });
+  for (const [lx, lz] of [[792, 547], [826, 547], [792, 581], [826, 581]]) {
+    box(3, 43, 3, maderaOsc, { x: lx, y: 21.5, z: lz, rough: 0.5 });
+  }
+  box(38, 40, 4, madera, { x: 809, y: 67, z: 547, rough: 0.5 });           // respaldo
+  // Estante de pared
+  box(140, 3, 18, madera, { x: 830, y: 150, z: 623, rough: 0.5 });
+  box(26, 16, 14, salvia, { x: 790, y: 159.5, z: 623, rough: 0.8 });
+  box(24, 12, 14, terra, { x: 830, y: 157.5, z: 623, rough: 0.8 });
+  box(22, 14, 14, '#e8ddc9', { x: 870, y: 158.5, z: 623, rough: 0.8 });
+  // Lámpara de trabajo
+  cyl(5, 6, 1.5, negro, { x: 770, y: 77.75, z: 600 }, 16);
+  box(1.5, 22, 1.5, negro, { x: 770, y: 88, z: 600, rough: 0.4 });
+  {
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(4, 7, 7, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.1 }));
+    sh.position.copy(pos(775, 100, 600));
+    furnitureGroup.add(sh);
+  }
+
+  // --- Iluminación y vegetación ---
+  cyl(12, 12, 2, negro, { x: 890, y: 1, z: 495 }, 16);
+  cyl(1.2, 1.2, 140, negro, { x: 890, y: 71, z: 495 }, 10);
+  {
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 16, 18),
+      new THREE.MeshStandardMaterial({ color: '#f1e7d3', emissive: '#ffcf80', emissiveIntensity: 0.8, transparent: true, opacity: 0.92 }));
+    sh.position.copy(pos(890, 155, 495));
+    furnitureGroup.add(sh);
+  }
+  const salitaLamp = new THREE.PointLight('#ffd9a3', 16, 260, 2);
+  salitaLamp.position.copy(pos(890, 150, 495));
+  furnitureGroup.add(salitaLamp);
+  cyl(9, 8, 30, '#8a6a52', { x: 930, y: 15, z: 228 }, 16);
+  {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(12, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#4e7d4f', roughness: 0.9 }));
+    p.position.copy(pos(930, 40, 228));
+    p.scale.y = 1.2;
+    furnitureGroup.add(p);
+  }
+
+  // --- Cortinas (fachada norte) ---
+  box(275, 2, 2, maderaOsc, { x: 807, y: 218, z: 206, rough: 0.5 });
+  box(35, 200, 4, '#e9e2d6', { x: 690, y: 118, z: 206.5, rough: 0.9 });
+  box(35, 200, 4, '#e9e2d6', { x: 925, y: 118, z: 206.5, rough: 0.9 });
+  box(95, 8, 8, blanco, { x: 760, y: 214, z: 205, rough: 0.5 });           // estor del balcón
+}
+
+// --- Estudio: librería (400 libros) + escritorio elevable + sofá --------------
+function buildEstudio() {
+  const roble = '#d8be9c', negro = '#2f3236';
+  const tela = '#b3aa9c', tela2 = '#c6bdae';
+
+  // --- Escritorio elevable (pared oeste, X 100-170) ---
+  box(70, 3, 140, roble, { x: 135, y: 73.5, z: 280, rough: 0.5 });        // tablero
+  for (const lz of [230, 330]) {
+    box(8, 42, 8, negro, { x: 135, y: 21, z: lz, rough: 0.35 });          // pata
+    box(6, 33, 6, '#55595e', { x: 135, y: 55.5, z: lz, rough: 0.3 });     // telescópica
+    box(60, 3, 10, negro, { x: 135, y: 1.5, z: lz, rough: 0.3 });         // pie
+  }
+  box(6, 4, 96, negro, { x: 135, y: 63, z: 280, rough: 0.35 });           // travesaño
+  box(2, 8, 14, '#3a3d42', { x: 170, y: 68, z: 250, rough: 0.35 });       // panel de control
+  for (let i = 0; i < 4; i++) box(1, 1.4, 1.6, '#8a9096', { x: 171.2, y: 65.5 + i * 1.6, z: 246 });
+
+  // Monitor (el usuario se sienta al este, mirando al oeste)
+  box(16, 2, 20, negro, { x: 125, y: 76, z: 280, rough: 0.35 });          // base
+  box(4, 12, 8, '#3a3d42', { x: 125, y: 83, z: 280, rough: 0.35 });       // pie
+  box(3, 36, 64, '#1b1d21', { x: 129, y: 107, z: 280, rough: 0.25 });     // carcasa
+  box(1, 32, 60, '#2a3540', { x: 130.6, y: 107, z: 280, rough: 0.1 });    // pantalla
+  box(14, 2, 44, '#d9dde0', { x: 152, y: 76, z: 280, rough: 0.4 });       // teclado
+  box(7, 2, 11, '#d9dde0', { x: 152, y: 76, z: 320, rough: 0.4 });        // ratón
+  cyl(6, 7, 1.5, '#3a3d42', { x: 110, y: 75.75, z: 335 }, 16);            // lámpara de mesa
+  cyl(1, 1, 34, '#3a3d42', { x: 110, y: 93, z: 335 }, 8);
+  {
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(4, 7, 8, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.0 }));
+    shade.position.copy(pos(110, 112, 335));
+    furnitureGroup.add(shade);
+  }
+
+  // --- Silla ergonómica (mirando al oeste) ---
+  const chairMat = new THREE.MeshStandardMaterial({ color: '#3a3f45', roughness: 0.6 });
+  cyl(4, 4, 36, '#55595e', { x: 195, y: 26, z: 280 }, 12);                // pistón
+  box(45, 6, 45, '#4a4e53', { x: 195, y: 48, z: 280, rough: 0.7 });       // asiento
+  box(6, 55, 45, '#3a3f45', { x: 216, y: 78, z: 280, rough: 0.7 });       // respaldo
+  box(4, 12, 25, '#3a3f45', { x: 218, y: 110, z: 280, rough: 0.7 });      // cabecera
+  box(5, 4, 40, '#3a3f45', { x: 205, y: 62, z: 256, rough: 0.7 });        // apoyabrazos
+  box(5, 4, 40, '#3a3f45', { x: 205, y: 62, z: 304, rough: 0.7 });
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 2 / 5;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 30), chairMat);
+    arm.position.copy(pos(195 + Math.sin(a) * 14, 6, 280 + Math.cos(a) * 14));
+    arm.rotation.y = a;
+    arm.castShadow = true;
+    furnitureGroup.add(arm);
+    cyl(3, 3, 4, '#1f2124', { x: 195 + Math.sin(a) * 28, y: 3, z: 280 + Math.cos(a) * 28 }, 10);
+  }
+
+  // --- Librería en L: pared oeste + 1 m en la pared sur ---
+  // Tramo oeste (X 100-130, Z 355-534)
+  box(2, 236, 179, '#c9b18e', { x: 101, y: 120, z: 444.5, rough: 0.6 });   // trasera
+  box(30, 240, 4, roble, { x: 115, y: 120, z: 357, rough: 0.5 });          // lateral norte
+  box(30, 240, 4, roble, { x: 115, y: 120, z: 504, rough: 0.5 });          // esquinero
+  box(30, 4, 179, roble, { x: 115, y: 238, z: 444.5, rough: 0.5 });        // techo
+  box(30, 4, 179, roble, { x: 115, y: 2, z: 444.5, rough: 0.5 });          // base
+  for (const sy of [33, 62, 91, 120, 149, 178, 207]) {
+    box(28, 3, 145, roble, { x: 115, y: sy, z: 431.5, rough: 0.5 });       // baldas
+  }
+  // Tramo sur (X 130-230, Z 504-534)
+  box(100, 236, 2, '#c9b18e', { x: 180, y: 120, z: 533, rough: 0.6 });     // trasera
+  box(4, 240, 30, roble, { x: 228, y: 120, z: 519, rough: 0.5 });          // lateral este
+  box(4, 240, 30, roble, { x: 130, y: 120, z: 519, rough: 0.5 });          // esquinero
+  box(100, 4, 30, roble, { x: 180, y: 238, z: 519, rough: 0.5 });          // techo
+  box(100, 4, 30, roble, { x: 180, y: 2, z: 519, rough: 0.5 });            // base
+  for (const sy of [33, 62, 91, 120, 149, 178, 207]) {
+    box(94, 3, 28, roble, { x: 179, y: sy, z: 519, rough: 0.5 });          // baldas
+  }
+
+  // Librería llena: 8 baldas por tramo, libros de 2,2–3,2 cm (semilla fija)
+  const bookRowY = [4, 34.5, 63.5, 92.5, 121.5, 150.5, 179.5, 208.5];
+  const bookGeo = new THREE.BoxGeometry(1, 1, 1);
+  const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const books = new THREE.InstancedMesh(bookGeo, bookMat, 760);
+  const dummy = new THREE.Object3D();
+  const palette = ['#a5573f', '#b08a5e', '#8a9a7b', '#7d8ba1', '#c2a878',
+                   '#9a6b56', '#6f7d6a', '#b7a38a', '#8f5b4a', '#5f6b7a',
+                   '#c9b18e', '#7a5c46'];
+  // PRNG determinista (semilla 7) para un número exacto de libros
+  const mulberry32 = (a) => () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const rnd = mulberry32(7);
+  let bi = 0;
+  for (let r = 0; r < 8; r++) {
+    let z = 360.5;                                 // tramo oeste
+    while (true) {
+      const w = 2.2 + rnd() * 1.0;
+      const h = 17 + rnd() * 6;
+      if (z + w > 503.5) break;
+      dummy.position.copy(pos(112, bookRowY[r] + h / 2, z + w / 2));
+      dummy.scale.set(18, h, w);
+      dummy.updateMatrix();
+      books.setMatrixAt(bi, dummy.matrix);
+      books.setColorAt(bi, new THREE.Color(palette[bi % palette.length]));
+      bi++; z += w;
+    }
+    let x = 132.5;                                 // tramo sur
+    while (true) {
+      const w = 2.2 + rnd() * 1.0;
+      const h = 17 + rnd() * 6;
+      if (x + w > 225.5) break;
+      dummy.position.copy(pos(x + w / 2, bookRowY[r] + h / 2, 519));
+      dummy.scale.set(w, h, 18);
+      dummy.updateMatrix();
+      books.setMatrixAt(bi, dummy.matrix);
+      books.setColorAt(bi, new THREE.Color(palette[bi % palette.length]));
+      bi++; x += w;
+    }
+  }
+  books.count = bi;
+  books.instanceMatrix.needsUpdate = true;
+  if (books.instanceColor) books.instanceColor.needsUpdate = true;
+  books.castShadow = true;
+  books.receiveShadow = true;
+  books.frustumCulled = false;
+  furnitureGroup.add(books);
+
+  // Planta junto a la librería (suelo, al este del tramo sur)
+  cyl(6, 5, 20, '#b06a4a', { x: 244, y: 10, z: 520 }, 16);
+  {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(8, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#4e7d4f', roughness: 0.85 }));
+    p.position.copy(pos(244, 25, 520));
+    furnitureGroup.add(p);
+  }
+
+  // --- Sofá pequeño (pared este) ---
+  box(70, 40, 140, tela, { x: 340, y: 20, z: 370, rough: 0.85 });          // base
+  box(18, 45, 140, tela, { x: 366, y: 62.5, z: 370, rough: 0.85 });        // respaldo
+  box(52, 12, 64, tela2, { x: 331, y: 46, z: 335, rough: 0.9 });           // cojines
+  box(52, 12, 64, tela2, { x: 331, y: 46, z: 405, rough: 0.9 });
+  box(52, 18, 12, tela, { x: 331, y: 49, z: 306, rough: 0.85 });           // brazos
+  box(52, 18, 12, tela, { x: 331, y: 49, z: 434, rough: 0.85 });
+  box(30, 25, 8, tela2, { x: 358, y: 58, z: 320, rough: 0.9 });            // cojines deco
+  box(30, 25, 8, tela2, { x: 358, y: 58, z: 420, rough: 0.9 });
+
+  // --- Lámpara de pie ---
+  cyl(12, 12, 2, '#3a3d42', { x: 345, y: 1, z: 255 }, 16);
+  cyl(1.2, 1.2, 145, '#3a3d42', { x: 345, y: 73.5, z: 255 }, 10);
+  {
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 16, 18),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.0, transparent: true, opacity: 0.9 }));
+    shade.position.copy(pos(345, 155, 255));
+    furnitureGroup.add(shade);
+  }
+  const studyLamp = new THREE.PointLight('#ffd9a3', 18, 260, 2);
+  studyLamp.position.copy(pos(345, 150, 255));
+  furnitureGroup.add(studyLamp);
+}
+
+// --- Habitación infantil (hab. 2): cama, armario, juegos y decoración ---------
+function buildGuestRoom() {
+  const roble = '#d8be9c', robleOsc = '#b99a75', blanco = '#f7f4ee',
+        lino = '#ece5d8', salvia = '#a9b8a8', terra = '#c47f5c', negro = '#2f3236';
+
+  // --- Cama 120 x 200 (cabecero al sur) ---
+  box(120, 28, 200, blanco, { x: 445, y: 14, z: 434, rough: 0.5 });
+  box(114, 18, 194, lino, { x: 445, y: 37, z: 434, rough: 0.9 });
+  box(116, 7, 150, lino, { x: 445, y: 50, z: 415, rough: 0.95 });
+  box(40, 10, 24, '#f4efe6', { x: 425, y: 52, z: 515, rough: 0.95 });
+  box(40, 10, 24, '#f4efe6', { x: 465, y: 52, z: 515, rough: 0.95 });
+  box(116, 7, 40, salvia, { x: 445, y: 53, z: 360, rough: 0.95 });
+  box(120, 90, 5, roble, { x: 445, y: 45, z: 531.5, rough: 0.6 });
+
+  // --- Armario (pared este) ---
+  box(60, 200, 120, blanco, { x: 630, y: 100, z: 305, rough: 0.45 });
+  box(2, 192, 57, blanco, { x: 599, y: 100, z: 275, rough: 0.4 });
+  box(2, 192, 57, blanco, { x: 599, y: 100, z: 335, rough: 0.4 });
+  box(2, 10, 2, robleOsc, { x: 597.5, y: 100, z: 292, rough: 0.4 });
+  box(2, 10, 2, robleOsc, { x: 597.5, y: 100, z: 318, rough: 0.4 });
+  box(56, 6, 116, '#e6e1d8', { x: 630, y: 3, z: 305, rough: 0.6 });
+
+  // --- Consola + espejo redondo (pared oeste) ---
+  box(50, 75, 90, roble, { x: 410, y: 37.5, z: 285, rough: 0.55 });
+  box(52, 3, 92, robleOsc, { x: 410, y: 75.5, z: 285, rough: 0.5 });
+  box(2, 18, 76, roble, { x: 436, y: 40, z: 285, rough: 0.5 });
+  box(8, 2, 2, negro, { x: 437.5, y: 40, z: 285, rough: 0.35 });
+  {
+    const frame = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 2, 32),
+      new THREE.MeshStandardMaterial({ color: robleOsc, roughness: 0.5 }));
+    frame.rotation.z = Math.PI / 2;
+    frame.position.copy(pos(386, 140, 285));
+    furnitureGroup.add(frame);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(29, 29, 1.2, 32),
+      new THREE.MeshStandardMaterial({ color: '#e9f1f6', roughness: 0.08, metalness: 0.2, emissive: '#dbeaf2', emissiveIntensity: 0.3 }));
+    glass.rotation.z = Math.PI / 2;
+    glass.position.copy(pos(387.5, 140, 285));
+    furnitureGroup.add(glass);
+  }
+
+  // --- Mesilla + lampara (lado este de la cama) ---
+  box(35, 50, 30, roble, { x: 525.5, y: 25, z: 515, rough: 0.55 });
+  box(37, 3, 32, robleOsc, { x: 525.5, y: 51.5, z: 515, rough: 0.5 });
+  cyl(4, 5, 1.5, negro, { x: 525.5, y: 53.75, z: 515 }, 16);
+  cyl(1, 1, 18, negro, { x: 525.5, y: 63, z: 515 }, 8);
+  {
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 8, 16),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.0 }));
+    sh.position.copy(pos(525.5, 74, 515));
+    furnitureGroup.add(sh);
+  }
+
+  // --- Alfombra ---
+  box(160, 1.5, 110, '#d9cdb9', { x: 490, y: 0.75, z: 270, rough: 1 });
+
+  // --- Cuadro sobre el cabecero ---
+  box(70, 50, 2, robleOsc, { x: 475, y: 135, z: 532.5, rough: 0.5 });
+  box(64, 44, 1, '#dfe6e2', { x: 475, y: 135, z: 531.4, rough: 0.9 });
+
+  // --- Cortinas + estor ---
+  box(110, 1.5, 1.5, robleOsc, { x: 460, y: 218, z: 206, rough: 0.5 });
+  box(25, 205, 4, lino, { x: 417.5, y: 110.5, z: 206.5, rough: 0.9 });
+  box(25, 205, 4, lino, { x: 502.5, y: 110.5, z: 206.5, rough: 0.9 });
+  box(90, 8, 8, blanco, { x: 560, y: 214, z: 205, rough: 0.5 });
+
+  // --- Planta ---
+  cyl(9, 8, 28, '#8a6a52', { x: 632, y: 14, z: 222 }, 16);
+  {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(11, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#4e7d4f', roughness: 0.9 }));
+    p.position.copy(pos(632, 38, 222));
+    p.scale.y = 1.2;
+    furnitureGroup.add(p);
+  }
+
+  // --- Lampara colgante neutra ---
+  box(1, 18, 1, '#d9d7d1', { x: 520, y: 244, z: 370, rough: 0.5 });
+  {
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(8, 16, 14, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: lino, roughness: 0.8, side: THREE.DoubleSide }));
+    shade.position.copy(pos(520, 235, 370));
+    furnitureGroup.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#fff1c9', emissive: '#ffcf80', emissiveIntensity: 1.2 }));
+    bulb.position.copy(pos(520, 233, 370));
+    furnitureGroup.add(bulb);
+  }
 }
 
 // --- Capa de mediciones (cotas fijas) -----------------------------------------
@@ -1075,9 +1433,9 @@ function buildKitchen() {
 // --- Cámaras rápidas ----------------------------------------------------------
 const CAMERA_PRESETS = {
   planta: () => ({ p: new THREE.Vector3(0, 1250, 0), t: new THREE.Vector3(0, 0, 0) }),
-  salita: () => ({ p: pos(808, 165, 470), t: pos(808, 120, 300) }),
-  estudio: () => ({ p: pos(236, 165, 430), t: pos(236, 120, 260) }),
-  hab2: () => ({ p: pos(522, 165, 430), t: pos(522, 120, 260) }),
+  salita: () => ({ p: pos(700, 185, 560), t: pos(900, 110, 340) }),
+  estudio: () => ({ p: pos(340, 185, 500), t: pos(150, 100, 340) }),
+  hab2: () => ({ p: pos(600, 180, 500), t: pos(430, 90, 400) }),
   cocina: () => ({ p: pos(330, 175, 905), t: pos(540, 95, 1090) }),
   bano: () => ({ p: pos(488, 165, 740), t: pos(450, 120, 740) }),
   dorm: () => ({ p: pos(790, 165, 800), t: pos(790, 120, 980) }),
@@ -1376,7 +1734,78 @@ const VESTIBULE_ITEMS = [
     color: '#ffcf80', colorName: 'Luz cálida', note: 'Sobre el espejo' },
 ];
 
-const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS, ...BEDROOM_ITEMS, ...BATHROOM_ITEMS, ...VESTIBULE_ITEMS];
+// Fichas del estudio (coordenadas [x0, x1, y0, y1, z0, z1])
+const STUDY_ITEMS = [
+  { name: 'Escritorio elevable', box: [100, 170, 0, 76, 210, 350],
+    color: '#d8be9c', colorName: 'Roble pálido · estructura negra', note: 'Altura regulable · motorizado' },
+  { name: 'Librería', boxes: [
+      [100, 130, 0, 240, 355, 534], [130, 230, 0, 240, 504, 534],
+    ], color: '#d8be9c', colorName: 'Roble pálido', note: 'L en 2 paredes · 8 baldas · 691 libros' },
+  { name: 'Monitor', box: [117, 133, 75, 125, 248, 312],
+    color: '#1b1d21', colorName: 'Negro', note: '27 pulgadas' },
+  { name: 'Silla ergonómica', box: [172, 219, 0, 120, 240, 320],
+    color: '#3a3f45', colorName: 'Gris antracita', note: 'Base de 5 radios · apoyabrazos' },
+  { name: 'Sofá', box: [305, 375, 0, 85, 300, 440],
+    color: '#b3aa9c', colorName: 'Tejido gris cálido', note: '2 plazas' },
+  { name: 'Lámpara de pie', box: [333, 357, 0, 163, 243, 267],
+    color: '#ffcf80', colorName: 'Luz cálida', note: 'Junto al sofá' },
+];
+
+// Fichas de la habitación de invitados (coordenadas [x0, x1, y0, y1, z0, z1])
+const GUEST_ROOM_ITEMS = [
+  { name: 'Cama de invitados', box: [385, 505, 0, 90, 334, 534],
+    color: '#d8be9c', colorName: 'Roble claro · lino', note: '120 × 200' },
+  { name: 'Armario', box: [600, 660, 0, 200, 245, 365],
+    color: '#f7f4ee', colorName: 'Blanco roto', note: '2 puertas · tiradores roble' },
+  { name: 'Consola', box: [385, 440, 0, 78, 240, 330],
+    color: '#d8be9c', colorName: 'Roble claro', note: 'Con cajón' },
+  { name: 'Espejo', box: [384, 388, 108, 172, 253, 317],
+    color: '#e9f1f6', colorName: 'Marco roble', note: 'Redondo Ø60' },
+  { name: 'Mesilla', box: [508, 543, 0, 78, 500, 530],
+    color: '#d8be9c', colorName: 'Roble claro', note: 'Con lámpara' },
+  { name: 'Alfombra', box: [410, 570, 0, 1.5, 215, 325],
+    color: '#d9cdb9', colorName: 'Lino', note: '160 × 110' },
+  { name: 'Cuadro', box: [440, 510, 110, 160, 531, 534],
+    color: '#dfe6e2', colorName: 'Marco roble', note: 'Sobre el cabecero' },
+  { name: 'Cortinas', box: [405, 515, 0, 219, 201, 209],
+    color: '#ece5d8', colorName: 'Lino', note: '2 paños + estor' },
+  { name: 'Lámpara colgante', box: [504, 536, 217, 253, 354, 386],
+    color: '#ece5d8', colorName: 'Lino · luz cálida', note: 'Centro del cuarto' },
+  { name: 'Planta', box: [623, 641, 0, 50, 213, 231],
+    color: '#4e7d4f', colorName: 'Verde', note: 'Esquina noreste' },
+];
+
+// Fichas de la salita (coordenadas [x0, x1, y0, y1, z0, z1])
+const SALITA_ITEMS = [
+  { name: 'Sofá', box: [854.5, 944.5, 0, 80, 250, 470],
+    color: '#c9bfb1', colorName: 'Beige · cojines salvia/terracota', note: '3 plazas' },
+  { name: 'Mesa de centro', box: [755, 815, 0, 42, 315, 425],
+    color: '#d8be9c', colorName: 'Roble pálido', note: '60 × 110' },
+  { name: 'Alfombra', box: [720, 870, 0, 1.5, 280, 500],
+    color: '#d9cdb9', colorName: 'Crema', note: '150 × 220' },
+  { name: 'Televisor', box: [670, 676, 100, 160, 325, 425],
+    color: '#15171b', colorName: 'Negro', note: '55 pulgadas' },
+  { name: 'Mueble TV', box: [670, 715, 0, 45, 310, 440],
+    color: '#f7f4ee', colorName: 'Blanco roto', note: '2 cajones' },
+  { name: 'Mesa de labores extensible', box: [760, 900, 0, 77, 572, 632],
+    color: '#d8be9c', colorName: 'Roble pálido', note: '140 → 180 cm' },
+  { name: 'Máquina de coser', box: [797, 838, 77, 103, 594, 620],
+    color: '#e8e4dc', colorName: 'Blanco roto · gris', note: 'Doméstica' },
+  { name: 'Silla de labores', box: [790, 828, 0, 87, 545, 583],
+    color: '#d8be9c', colorName: 'Roble pálido · cojín terracota', note: 'Medio metida' },
+  { name: 'Cajonera', box: [860, 898, 0, 70, 576, 628],
+    color: '#f7f4ee', colorName: 'Blanco roto', note: '3 cajones' },
+  { name: 'Estante de pared', box: [760, 900, 148, 171, 614, 632],
+    color: '#d8be9c', colorName: 'Roble pálido', note: 'Con cajas' },
+  { name: 'Lámpara de pie', box: [878, 902, 0, 163, 483, 507],
+    color: '#f1e7d3', colorName: 'Luz cálida', note: 'Junto al sofá' },
+  { name: 'Planta', box: [921, 939, 0, 55, 219, 237],
+    color: '#4e7d4f', colorName: 'Verde', note: 'Junto a la ventana' },
+  { name: 'Cortinas', box: [670, 944.5, 0, 219, 201, 209],
+    color: '#e9e2d6', colorName: 'Lino claro', note: '2 paños + estor' },
+];
+
+const ALL_ITEMS = [...FURNITURE_ITEMS, ...TERRACE_ITEMS, ...BEDROOM_ITEMS, ...BATHROOM_ITEMS, ...VESTIBULE_ITEMS, ...STUDY_ITEMS, ...GUEST_ROOM_ITEMS, ...SALITA_ITEMS];
 
 const fiCard = document.getElementById('fi-card');
 const fiName = document.getElementById('fi-name');
