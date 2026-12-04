@@ -21,7 +21,7 @@
     position: fixed;
     top: 14px;
     right: 14px;
-    width: 268px;
+    width: 340px;
     color: var(--text);
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
@@ -63,6 +63,7 @@
   }
   .btn:hover { background: rgba(255,255,255,0.12); }
   .btn.active { border-color: var(--accent); color: var(--accent); }
+  .ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; opacity: 0.85; }
   .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   .btn-grid .btn { margin: 0; font-size: 11.5px; padding: 6px 8px; }
 
@@ -71,18 +72,23 @@
     color: var(--text); font-size: 12.5px;
   }
   label.toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+  .layer-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  .layer-grid .toggle { padding: 4px 0; font-size: 12px; gap: 6px; white-space: nowrap; }
+  .layer-grid .toggle input { width: 14px; height: 14px; }
 
   .sub-option { padding-left: 23px; justify-content: space-between; gap: 10px; }
   .sub-option-label { color: var(--muted); font-size: 11.5px; }
-  select#door-state {
+  select#door-state, select#paint-room {
     flex: 0 0 auto;
     background: rgba(255,255,255,0.06); color: var(--text);
     border: 1px solid var(--panel-border); border-radius: 6px;
     padding: 3px 6px; font-size: 11.5px; cursor: pointer; outline: none;
   }
-  select#door-state:hover { background: rgba(255,255,255,0.12); }
-  select#door-state:focus { border-color: var(--accent); }
-  select#door-state option { background: #1a1d24; color: var(--text); }
+  select#door-state:hover, select#paint-room:hover { background: rgba(255,255,255,0.12); }
+  select#door-state:focus, select#paint-room:focus { border-color: var(--accent); }
+  select#door-state option, select#paint-room option { background: #1a1d24; color: var(--text); }
+  select#paint-room { flex: 1; }
+  #paint-color { width: 40px; height: 30px; border: 1px solid var(--panel-border); border-radius: 6px; background: none; padding: 0; cursor: pointer; }
 
   #measure-result {
     margin-top: 6px; padding: 8px 10px; border-radius: 7px;
@@ -159,6 +165,13 @@
   #list-body td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #list-body tr.group td { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; padding-top: 12px; }
   #list-actions { padding: 10px 16px 14px; border-top: 1px solid var(--panel-border); }
+  #list-tabs { display: flex; gap: 6px; padding: 8px 16px 0; }
+  #list-tabs .tab { background: rgba(255,255,255,0.06); border: 1px solid var(--panel-border); color: var(--text); border-radius: 6px 6px 0 0; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+  #list-tabs .tab.active { border-color: var(--accent); color: var(--accent); background: rgba(255,255,255,0.10); }
+  #list-total { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 8px; }
+  #list-total b { color: var(--accent); }
+  td input.num-input { width: 66px; background: rgba(255,255,255,0.06); border: 1px solid var(--panel-border); border-radius: 5px; color: var(--text); padding: 3px 5px; font-size: 11px; text-align: right; }
+  td input.num-input:focus { outline: none; border-color: var(--accent); }
 
   #notes-modal {
     position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(3px);
@@ -178,6 +191,13 @@
   .note-input { flex:1; background:rgba(255,255,255,0.06); border:1px solid var(--panel-border); border-radius:6px; color:var(--text); padding:6px 8px; font-size:12px; }
   .note-input:focus { outline:none; border-color: var(--accent); }
   .note-del { background:rgba(226,87,76,0.18); border:1px solid rgba(226,87,76,0.4); color:#f0a49c; border-radius:6px; padding:6px 8px; font-size:11px; cursor:pointer; }
+
+  #minimap {
+    position: fixed; right: 14px; bottom: 14px; width: 180px; height: 180px;
+    border-radius: 12px; border: 1px solid var(--panel-border);
+    background: rgba(18,20,26,0.82); backdrop-filter: blur(8px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35); z-index: 20; cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -208,6 +228,22 @@
       </div>
 
       <div class="section">
+        <span class="label">Pared destacada</span>
+        <label style="display:flex; align-items:center; gap:8px;">
+          <select id="paint-room">
+            <option value="estudio">Estudio</option>
+            <option value="hab2">Habitación 2</option>
+            <option value="dorm">Dormitorio</option>
+            <option value="salita">Salita</option>
+            <option value="cocina">Cocina</option>
+            <option value="bano">Baño</option>
+            <option value="vestibulo">Vestíbulo</option>
+          </select>
+          <input type="color" id="paint-color" value="#f4f3ef" title="Color de la pared">
+        </label>
+      </div>
+
+      <div class="section">
         <span class="label">Cámaras rápidas</span>
         <div class="btn-grid">
           <button class="btn cam" data-cam="planta">Planta general</button>
@@ -225,24 +261,27 @@
 
       <div class="section">
         <span class="label">Capas</span>
-        <label class="toggle"><input type="checkbox" id="t-muros" checked> Muros exteriores</label>
-        <label class="toggle"><input type="checkbox" id="t-tabiques" checked> Tabiques interiores</label>
-        <label class="toggle"><input type="checkbox" id="t-etiquetas"> Etiquetas de estancias</label>
-        <label class="toggle"><input type="checkbox" id="t-mobiliario" checked> Mobiliario de referencia</label>
-        <label class="toggle"><input type="checkbox" id="t-puertas" checked> Puertas</label>
-        <label class="toggle"><input type="checkbox" id="t-ventanas" checked> Ventanas y balcón</label>
-        <label class="toggle"><input type="checkbox" id="t-terraza" checked> Terraza (mobiliario)</label>
+        <div class="layer-grid">
+          <label class="toggle" title="Muros exteriores"><input type="checkbox" id="t-muros" checked> Muros</label>
+          <label class="toggle" title="Tabiques interiores"><input type="checkbox" id="t-tabiques" checked> Tabiques</label>
+          <label class="toggle" title="Etiquetas de estancias"><input type="checkbox" id="t-etiquetas"> Etiquetas</label>
+          <label class="toggle" title="Mobiliario de referencia"><input type="checkbox" id="t-mobiliario" checked> Mobiliario</label>
+          <label class="toggle" title="Puertas"><input type="checkbox" id="t-puertas" checked> Puertas</label>
+          <label class="toggle" title="Ventanas y balcón"><input type="checkbox" id="t-ventanas" checked> Ventanas</label>
+          <label class="toggle" title="Terraza (mobiliario)"><input type="checkbox" id="t-terraza" checked> Terraza</label>
+          <label class="toggle" title="Anotaciones"><input type="checkbox" id="t-notas" checked> Notas</label>
+          <label class="toggle" title="Mediciones"><input type="checkbox" id="t-mediciones"> Mediciones</label>
+          <label class="toggle" title="Instalaciones (enchufes, agua...)"><input type="checkbox" id="t-instalaciones" checked> Instalaciones</label>
+          <label class="toggle" title="Minimapa"><input type="checkbox" id="t-minimap" checked> Minimapa</label>
+        </div>
         <label class="toggle sub-option" id="door-state-row">
           <span class="sub-option-label">Estado de puertas</span>
           <select id="door-state">
             <option value="closed">Cerradas</option>
-            <option value="ajar" selected>Entreabiertas</option>
+            <option value="ajar" selected">Entreabiertas</option>
             <option value="open">Abiertas</option>
           </select>
         </label>
-        <label class="toggle"><input type="checkbox" id="t-mediciones"> Mediciones</label>
-        <label class="toggle"><input type="checkbox" id="t-notas" checked> Anotaciones</label>
-        <label class="toggle"><input type="checkbox" id="t-effects" checked> Efectos de calidad (SSAO/bloom)</label>
       </div>
 
       <div class="section">
@@ -262,9 +301,9 @@
         <span class="label">Recursos</span>
         <div class="btn-grid">
           <button id="tour-btn" class="btn">Tour guiado</button>
-          <button id="shot-btn" class="btn">Capturar vista</button>
-          <button id="plan-btn" class="btn">Plano cenital</button>
-          <button id="list-btn" class="btn">Lista de mobiliario</button>
+          <button id="shot-btn" class="btn" title="Descarga un PNG de la vista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Capturar vista</button>
+          <button id="plan-btn" class="btn" title="Descarga un PNG del plano"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Plano cenital</button>
+          <button id="list-btn" class="btn">Presupuesto</button>
         </div>
         <div class="btn-grid" style="margin-top:5px;">
           <button id="share-btn" class="btn">Compartir vista</button>
@@ -301,12 +340,17 @@
   <div id="list-modal" class="hidden">
     <div id="list-panel">
       <div id="list-head">
-        <span>Lista de mobiliario</span>
+        <span>Presupuesto</span>
         <button id="list-close" title="Cerrar">✕</button>
+      </div>
+      <div id="list-tabs">
+        <button class="tab active" data-tab="mob">Mobiliario</button>
+        <button class="tab" data-tab="mat">Materiales</button>
       </div>
       <div id="list-body"></div>
       <div id="list-actions">
-        <button id="list-csv" class="btn">Descargar CSV</button>
+        <div id="list-total"><span>Total estimado</span><b id="list-total-val">0 €</b></div>
+        <button id="list-csv" class="btn" title="Descarga un CSV con el presupuesto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Descargar CSV</button>
       </div>
     </div>
   </div>
@@ -320,6 +364,8 @@
       <div id="notes-body"></div>
     </div>
   </div>
+
+  <canvas id="minimap" width="360" height="360" title="Minimapa · clic para ir a una estancia"></canvas>
 
   <script type="importmap">
   {
