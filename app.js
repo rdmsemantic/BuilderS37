@@ -4,6 +4,11 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+// --- Versión móvil ligera ----------------------------------------------------
+// El script de <head> marca <html class="is-mobile">. En móvil no se
+// inicializan el minimapa ni las instalaciones (no se crean canvas ni mallas).
+const IS_MOBILE = document.documentElement.classList.contains('is-mobile');
+
 /* ============================================================================
  * Visor 3D — Calle Santutxu 37, 5º E (Bilbao)
  * Unidades en centímetros. Planta original: X ∈ [84.5, 959.5], Z ∈ [89, 1157.5],
@@ -59,8 +64,7 @@ const windowsGroup = new THREE.Group();    // ventanas, persianas y barandilla
 const terraceGroup = new THREE.Group();    // decoración de la terraza
 const notesGroup = new THREE.Group();      // anotaciones / chinchetas
 const installGroup = new THREE.Group();    // instalaciones (enchufes, agua...)
-const paintGroup = new THREE.Group();      // paredes destacadas / pintura
-scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup, windowsGroup, terraceGroup, notesGroup, installGroup, paintGroup);
+scene.add(modelGroup, labelsGroup, furnitureGroup, measureGroup, doorsGroup, medidasGroup, windowsGroup, terraceGroup, notesGroup, installGroup);
 
 // Suelo base exterior para recibir sombras
 const ground = new THREE.Mesh(
@@ -398,8 +402,8 @@ function buildWorld() {
   buildEstudio();
   buildGuestRoom();
   buildSalita();
-  buildInstallations();
-  buildPaintWalls();
+  if (!IS_MOBILE) buildInstallations();
+  buildPaint();
   buildMedidas();
   setupCameraPresets();
 
@@ -430,10 +434,10 @@ const DOOR_DEFS = [
   { hx: 300, hz: 863, w: 80, ca: Math.PI / 2, dir: -1 },  // cocina
   { hx: 415.5, hz: 637, w: 75, ca: Math.PI / 2, dir: -1 },// baño
   { hx: 574, hz: 645, w: 90, ca: Math.PI / 2, dir: -1 },  // dormitorio principal
-  { hx: 270, hz: 733, w: 90, ca: 0, dir: 1 },             // entrada
+  { hx: 270, hz: 733, w: 90, ca: 0, dir: 1, locked: true }, // entrada (siempre cerrada)
 ];
 
-let doorState = 'ajar'; // 'closed' | 'ajar' | 'open'
+let doorState = 'open'; // 'closed' | 'ajar' | 'open'
 
 function buildDoors(state = doorState) {
   doorState = state;
@@ -464,7 +468,8 @@ function buildDoors(state = doorState) {
   }
 
   for (const d of DOOR_DEFS) {
-    door(d.hx, d.hz, d.w, d.ca, d.dir * mag);
+    const swing = d.locked ? 0 : d.dir * mag;
+    door(d.hx, d.hz, d.w, d.ca, swing);
   }
 
   // --- Puertas de balcón: doble hoja de cristal con marco blanco ---
@@ -969,48 +974,143 @@ function buildInstallations() {
 }
 
 
-// --- Paredes destacadas (una por estancia) -----------------------------------
-const PAINT_WALLS = [
-  { id: 'estudio', name: 'Estudio', axis: 'x', fixed: 99.5, dir: 1, z0: 202.5, z1: 534, color: '#f4f3ef' },
-  { id: 'hab2', name: 'Habitación 2', axis: 'x', fixed: 385, dir: 1, z0: 202.5, z1: 534, color: '#f4f3ef' },
-  { id: 'dorm', name: 'Dormitorio', axis: 'x', fixed: 944.5, dir: -1, z0: 642, z1: 957.5, color: '#f4f3ef' },
-  { id: 'salita', name: 'Salita', axis: 'z', fixed: 632, dir: -1, x0: 670, x1: 944.5, color: '#f4f3ef' },
-  { id: 'cocina', name: 'Cocina', axis: 'z', fixed: 1142.5, dir: -1, x0: 277.5, x1: 630.5, color: '#f4f3ef' },
-  { id: 'bano', name: 'Baño', axis: 'z', fixed: 858, dir: -1, x0: 408, x1: 564, color: '#f4f3ef' },
-  { id: 'vestibulo', name: 'Vestíbulo', axis: 'x', fixed: 403, dir: -1, z0: 637, z1: 858, color: '#f4f3ef' },
+// --- Pintura de paredes (toda la estancia) -----------------------------------
+// Se colorean los triángulos reales de los muros que dan a cada estancia.
+const PAINT_BASE = '#f4f3ef';
+const PAINT_ROOMS = [
+  { id: 'estudio', name: 'Estudio', poly: [[99.5, 202.5], [375, 202.5], [375, 534], [99.5, 534]] },
+  { id: 'hab2', name: 'Habitación 2', poly: [[385, 202.5], [660, 202.5], [660, 534], [385, 534]] },
+  { id: 'salita', name: 'Salita', poly: [[670, 202.5], [944.5, 202.5], [944.5, 632], [670, 632]] },
+  { id: 'pasillo', name: 'Pasillo / Recibidor', poly: [[277.5, 544], [660, 544], [660, 632], [403, 632], [403, 858], [277.5, 858]] },
+  { id: 'bano', name: 'Baño', poly: [[408, 642], [564, 642], [564, 858], [408, 858]] },
+  { id: 'dorm', name: 'Dormitorio', poly: [[574, 642], [944.5, 642], [944.5, 957.5], [638, 957.5], [638, 858], [574, 858]] },
+  { id: 'cocina', name: 'Cocina', poly: [[277.5, 868], [630.5, 868], [630.5, 1142.5], [277.5, 1142.5]] },
+  { id: 'balcon', name: 'Balcón', poly: [[99.5, 95], [944.5, 95], [944.5, 187.5], [99.5, 187.5]] },
 ];
-const paintMeshes = {};
+const paintColors = Object.fromEntries(PAINT_ROOMS.map((r) => [r.id, PAINT_BASE]));
+const paintRefs = {};   // id -> [{ geo, indices: [...] }]
+let paintReady = false;
 
-function buildPaintWalls() {
-  for (const w of PAINT_WALLS) {
-    const mat = new THREE.MeshStandardMaterial({ color: w.color, roughness: 0.85, metalness: 0 });
-    let geo, cx, cz;
-    if (w.axis === 'x') {
-      geo = new THREE.BoxGeometry(0.6, 253, w.z1 - w.z0);
-      cx = w.fixed + w.dir * 0.3;
-      cz = (w.z0 + w.z1) / 2;
-    } else {
-      geo = new THREE.BoxGeometry(w.x1 - w.x0, 253, 0.6);
-      cx = (w.x0 + w.x1) / 2;
-      cz = w.fixed + w.dir * 0.3;
+function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], zi = poly[i][1];
+    const xj = poly[j][0], zj = poly[j][1];
+    if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi)) {
+      inside = !inside;
     }
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(pos(cx, 126.5, cz));
-    m.receiveShadow = true;
-    m.visible = false;   // solo se muestra cuando se elige un color distinto
-    paintGroup.add(m);
-    paintMeshes[w.id] = { mesh: m, wall: w };
+  }
+  return inside;
+}
+
+function buildPaint() {
+  for (const k of Object.keys(paintRefs)) delete paintRefs[k];
+  const wallNames = ['Muros_Exteriores', 'Tabiques_Interiores', 'Pilares_y_Bajante'];
+  const meshes = [];
+  modelGroup.traverse((o) => { if (o.isMesh && wallNames.includes(o.name)) meshes.push(o); });
+
+  const base = new THREE.Color(PAINT_BASE);
+  const roomColors = PAINT_ROOMS.map((r) => new THREE.Color(paintColors[r.id]));
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const cb = new THREE.Vector3(), ab = new THREE.Vector3(), nrm = new THREE.Vector3();
+  const cen = new THREE.Vector3();
+
+  for (const mesh of meshes) {
+    let geo = mesh.geometry;
+    if (geo.index) { geo = geo.toNonIndexed(); mesh.geometry = geo; }
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const posA = geo.attributes.position;
+    const count = posA.count;
+    const colors = new Float32Array(count * 3);
+    const roomOf = new Int16Array(count).fill(-1);
+    const refs = PAINT_ROOMS.map(() => []);
+
+    for (let i = 0; i < count; i += 3) {
+      a.fromBufferAttribute(posA, i);
+      b.fromBufferAttribute(posA, i + 1);
+      c.fromBufferAttribute(posA, i + 2);
+      cb.subVectors(c, b); ab.subVectors(a, b); nrm.crossVectors(cb, ab);
+      if (nrm.lengthSq() < 1e-8) continue;
+      nrm.normalize();
+      if (Math.abs(nrm.y) > 0.9) continue;   // caras horizontales (suelo/techo de muro)
+      cen.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+
+      let rid = -1;
+      for (const s of [1, -1]) {
+        const px = cen.x + nrm.x * 0.6 * s;
+        const py = cen.y + nrm.y * 0.6 * s;
+        const pz = cen.z + nrm.z * 0.6 * s;
+        if (py < 0 || py > 253) continue;
+        for (let r = 0; r < PAINT_ROOMS.length; r++) {
+          if (pointInPoly(px, pz, PAINT_ROOMS[r].poly)) { rid = r; break; }
+        }
+        if (rid >= 0) break;
+      }
+      if (rid < 0) continue;
+
+      for (let k = 0; k < 3; k++) {
+        roomOf[i + k] = rid;
+        refs[rid].push(i + k);
+      }
+    }
+
+    for (let i = 0; i < count; i++) {
+      const rid = roomOf[i];
+      const col = rid >= 0 ? roomColors[rid] : base;
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    mesh.material.vertexColors = true;
+    mesh.material.color.set('#ffffff');
+    mesh.material.needsUpdate = true;
+
+    refs.forEach((indices, rid) => {
+      if (!indices.length) return;
+      const id = PAINT_ROOMS[rid].id;
+      (paintRefs[id] || (paintRefs[id] = [])).push({ geo, indices });
+    });
+  }
+  paintReady = true;
+}
+
+function applyRoomColor(id, color) {
+  const refs = paintRefs[id];
+  if (!refs) return;
+  const col = new THREE.Color(color);
+  for (const ref of refs) {
+    const attr = ref.geo.attributes.color;
+    const arr = attr.array;
+    for (const i of ref.indices) {
+      arr[i * 3] = col.r;
+      arr[i * 3 + 1] = col.g;
+      arr[i * 3 + 2] = col.b;
+    }
+    attr.needsUpdate = true;
   }
 }
 
-function setPaintColor(id, color) {
-  const p = paintMeshes[id];
-  if (!p) return;
-  p.wall.color = color;
-  p.mesh.material.color.set(color);
-  p.mesh.visible = color.toLowerCase() !== '#f4f3ef';
-  scheduleSave();
+function setPaintColor(id, color, save = true) {
+  if (!PAINT_ROOMS.some((r) => r.id === id)) return;
+  paintColors[id] = color;
+  if (paintReady) applyRoomColor(id, color);
+  if (save) scheduleSave();
 }
+
+// Ayuda de verificación: consola -> paintDebug() / paintDebug(true)
+window.paintDebug = (restore = false) => {
+  const palette = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6'];
+  const counts = {};
+  PAINT_ROOMS.forEach((r, i) => {
+    counts[r.name] = (paintRefs[r.id] || []).reduce((n, x) => n + x.indices.length / 3, 0);
+    if (restore) applyRoomColor(r.id, paintColors[r.id]);
+    else applyRoomColor(r.id, palette[i % palette.length]);
+  });
+  console.table(counts);
+  return counts;
+};
 
 function buildEstudio() {
   const roble = '#d8be9c', negro = '#2f3236';
@@ -2206,79 +2306,98 @@ document.getElementById('t-instalaciones').addEventListener('change', (e) => {
   installGroup.visible = e.target.checked;
 });
 
-// Pintura de la pared destacada
+// Pintura de paredes por estancia
 const paintRoomSel = document.getElementById('paint-room');
 const paintColorInput = document.getElementById('paint-color');
+const paintResetBtn = document.getElementById('paint-reset');
 function syncPaintInput() {
-  const w = PAINT_WALLS.find((x) => x.id === paintRoomSel.value);
-  if (w) paintColorInput.value = w.color;
+  paintColorInput.value = paintColors[paintRoomSel.value] || PAINT_BASE;
 }
 paintRoomSel.addEventListener('change', syncPaintInput);
 paintColorInput.addEventListener('input', () => setPaintColor(paintRoomSel.value, paintColorInput.value));
+if (paintResetBtn) {
+  paintResetBtn.addEventListener('click', () => {
+    setPaintColor(paintRoomSel.value, PAINT_BASE);
+    syncPaintInput();
+  });
+}
 syncPaintInput();
-// --- Minimapa y colisiones ----------------------------------------------------
-const MINIMAP_ROOMS = [
-  { x0: 99.5, x1: 375, z0: 202.5, z1: 534 },     // Estudio
-  { x0: 385, x1: 660, z0: 202.5, z1: 534 },      // Habitación 2
-  { x0: 670, x1: 944.5, z0: 202.5, z1: 632 },    // Salita
-  { x0: 277.5, x1: 660, z0: 544, z1: 632 },      // Pasillo
-  { x0: 277.5, x1: 403, z0: 637, z1: 858 },      // Vestíbulo
-  { x0: 408, x1: 564, z0: 642, z1: 858 },        // Baño
-  { x0: 574, x1: 944.5, z0: 642, z1: 957.5 },    // Dormitorio
-  { x0: 277.5, x1: 630.5, z0: 868, z1: 1142.5 }, // Cocina
-  { x0: 99.5, x1: 944.5, z0: 95, z1: 187.5 },    // Balcón
-];
-const MAP_BOUNDS = { x0: 84.5, x1: 959.5, z0: 89, z1: 1157.5 };
-const minimapCanvas = document.getElementById('minimap');
-const mctx = minimapCanvas.getContext('2d');
-const MAP_W = 180, MAP_H = 180, MAP_PAD = 8;
-const mapScale = Math.min((MAP_W - MAP_PAD * 2) / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0),
-                          (MAP_H - MAP_PAD * 2) / (MAP_BOUNDS.z1 - MAP_BOUNDS.z0));
-const mapOffX = MAP_PAD + ((MAP_W - MAP_PAD * 2) - (MAP_BOUNDS.x1 - MAP_BOUNDS.x0) * mapScale) / 2;
-const mapOffY = MAP_PAD + ((MAP_H - MAP_PAD * 2) - (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) * mapScale) / 2;
-const mToX = (x) => mapOffX + (x - MAP_BOUNDS.x0) * mapScale;
-const mToY = (z) => mapOffY + (z - MAP_BOUNDS.z0) * mapScale;
+// --- Minimapa (solo escritorio) ----------------------------------------------
+// En móvil no se crea el canvas, ni el contexto 2D, ni el handler de clic.
+// drawMinimap queda como no-op para que el bucle principal no cambie.
+let drawMinimap = () => {};
 
-function drawMinimap() {
-  if (minimapCanvas.style.display === 'none') return;
-  mctx.setTransform(2, 0, 0, 2, 0, 0);
-  mctx.clearRect(0, 0, MAP_W, MAP_H);
-  for (const r of MINIMAP_ROOMS) {
-    mctx.fillStyle = 'rgba(255,255,255,0.07)';
-    mctx.strokeStyle = 'rgba(255,255,255,0.30)';
-    mctx.lineWidth = 1;
-    mctx.fillRect(mToX(r.x0), mToY(r.z0), (r.x1 - r.x0) * mapScale, (r.z1 - r.z0) * mapScale);
-    mctx.strokeRect(mToX(r.x0), mToY(r.z0), (r.x1 - r.x0) * mapScale, (r.z1 - r.z0) * mapScale);
-  }
-  const mx = camera.position.x + cx, mz = camera.position.z + cz;
-  const dx = controls.target.x - camera.position.x;
-  const dz = controls.target.z - camera.position.z;
-  mctx.save();
-  mctx.translate(mToX(mx), mToY(mz));
-  mctx.rotate(Math.atan2(dz, dx));
-  mctx.fillStyle = '#d8b06a';
-  mctx.beginPath();
-  mctx.moveTo(8, 0); mctx.lineTo(-5, 5); mctx.lineTo(-5, -5); mctx.closePath();
-  mctx.fill();
-  mctx.restore();
+function setupMinimap() {
+  const MINIMAP_ROOMS = [
+    { x0: 99.5, x1: 375, z0: 202.5, z1: 534 },     // Estudio
+    { x0: 385, x1: 660, z0: 202.5, z1: 534 },      // Habitación 2
+    { x0: 670, x1: 944.5, z0: 202.5, z1: 632 },    // Salita
+    { x0: 277.5, x1: 660, z0: 544, z1: 632 },      // Pasillo
+    { x0: 277.5, x1: 403, z0: 637, z1: 858 },      // Vestíbulo
+    { x0: 408, x1: 564, z0: 642, z1: 858 },        // Baño
+    { x0: 574, x1: 944.5, z0: 642, z1: 957.5 },    // Dormitorio
+    { x0: 277.5, x1: 630.5, z0: 868, z1: 1142.5 }, // Cocina
+    { x0: 99.5, x1: 944.5, z0: 95, z1: 187.5 },    // Balcón
+  ];
+  const MAP_BOUNDS = { x0: 84.5, x1: 959.5, z0: 89, z1: 1157.5 };
+  const minimapCanvas = document.createElement('canvas');
+  minimapCanvas.id = 'minimap';
+  minimapCanvas.width = 360;
+  minimapCanvas.height = 360;
+  minimapCanvas.title = 'Minimapa · clic para ir a una estancia';
+  document.body.appendChild(minimapCanvas);
+  const mctx = minimapCanvas.getContext('2d');
+  const MAP_W = 180, MAP_H = 180, MAP_PAD = 8;
+  const mapScale = Math.min((MAP_W - MAP_PAD * 2) / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0),
+                            (MAP_H - MAP_PAD * 2) / (MAP_BOUNDS.z1 - MAP_BOUNDS.z0));
+  const mapOffX = MAP_PAD + ((MAP_W - MAP_PAD * 2) - (MAP_BOUNDS.x1 - MAP_BOUNDS.x0) * mapScale) / 2;
+  const mapOffY = MAP_PAD + ((MAP_H - MAP_PAD * 2) - (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) * mapScale) / 2;
+  const mToX = (x) => mapOffX + (x - MAP_BOUNDS.x0) * mapScale;
+  const mToY = (z) => mapOffY + (z - MAP_BOUNDS.z0) * mapScale;
+
+  drawMinimap = function drawMinimap() {
+    if (minimapCanvas.style.display === 'none') return;
+    mctx.setTransform(2, 0, 0, 2, 0, 0);
+    mctx.clearRect(0, 0, MAP_W, MAP_H);
+    for (const r of MINIMAP_ROOMS) {
+      mctx.fillStyle = 'rgba(255,255,255,0.07)';
+      mctx.strokeStyle = 'rgba(255,255,255,0.30)';
+      mctx.lineWidth = 1;
+      mctx.fillRect(mToX(r.x0), mToY(r.z0), (r.x1 - r.x0) * mapScale, (r.z1 - r.z0) * mapScale);
+      mctx.strokeRect(mToX(r.x0), mToY(r.z0), (r.x1 - r.x0) * mapScale, (r.z1 - r.z0) * mapScale);
+    }
+    const mx = camera.position.x + cx, mz = camera.position.z + cz;
+    const dx = controls.target.x - camera.position.x;
+    const dz = controls.target.z - camera.position.z;
+    mctx.save();
+    mctx.translate(mToX(mx), mToY(mz));
+    mctx.rotate(Math.atan2(dz, dx));
+    mctx.fillStyle = '#d8b06a';
+    mctx.beginPath();
+    mctx.moveTo(8, 0); mctx.lineTo(-5, 5); mctx.lineTo(-5, -5); mctx.closePath();
+    mctx.fill();
+    mctx.restore();
+  };
+
+  minimapCanvas.addEventListener('click', (e) => {
+    const rect = minimapCanvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * MAP_W;
+    const py = ((e.clientY - rect.top) / rect.height) * MAP_H;
+    const wx = MAP_BOUNDS.x0 + (px - mapOffX) / mapScale;
+    const wz = MAP_BOUNDS.z0 + (py - mapOffY) / mapScale;
+    const room = MINIMAP_ROOMS.find((r) => wx >= r.x0 && wx <= r.x1 && wz >= r.z0 && wz <= r.z1);
+    if (!room) return;
+    const cxr = (room.x0 + room.x1) / 2, czr = (room.z0 + room.z1) / 2;
+    if (mode === 'walk') setMode('orbit');
+    flyTo(pos(cxr, 340, czr + 320), pos(cxr, 90, czr));
+  });
+
+  document.getElementById('t-minimap').addEventListener('change', (e) => {
+    minimapCanvas.style.display = e.target.checked ? 'block' : 'none';
+  });
 }
 
-minimapCanvas.addEventListener('click', (e) => {
-  const rect = minimapCanvas.getBoundingClientRect();
-  const px = ((e.clientX - rect.left) / rect.width) * MAP_W;
-  const py = ((e.clientY - rect.top) / rect.height) * MAP_H;
-  const wx = MAP_BOUNDS.x0 + (px - mapOffX) / mapScale;
-  const wz = MAP_BOUNDS.z0 + (py - mapOffY) / mapScale;
-  const room = MINIMAP_ROOMS.find((r) => wx >= r.x0 && wx <= r.x1 && wz >= r.z0 && wz <= r.z1);
-  if (!room) return;
-  const cxr = (room.x0 + room.x1) / 2, czr = (room.z0 + room.z1) / 2;
-  if (mode === 'walk') setMode('orbit');
-  flyTo(pos(cxr, 340, czr + 320), pos(cxr, 90, czr));
-});
-
-document.getElementById('t-minimap').addEventListener('change', (e) => {
-  minimapCanvas.style.display = e.target.checked ? 'block' : 'none';
-});
+if (!IS_MOBILE) setupMinimap();
 
 // Colisiones en paseo
 function canStand(x, z, ox, oz) {
@@ -2772,6 +2891,7 @@ function currentState() {
     if (el) layers[id] = el.checked;
   }
   return {
+    stateVersion: 2,
     cam: camera.position.toArray().map((v) => Math.round(v * 10) / 10),
     tgt: controls.target.toArray().map((v) => Math.round(v * 10) / 10),
     layers,
@@ -2779,7 +2899,7 @@ function currentState() {
     light: lightingMode,
     hour: currentHour,
     notes: notes.map((n) => ({ x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, z: Math.round(n.z * 10) / 10, text: n.text })),
-    paint: Object.fromEntries(PAINT_WALLS.map((w) => [w.id, w.color])),
+    paint: Object.fromEntries(PAINT_ROOMS.map((r) => [r.id, paintColors[r.id]])),
     budget,
   };
 }
@@ -2797,22 +2917,22 @@ function applyState(s) {
       if (el) { el.checked = !!val; el.dispatchEvent(new Event('change')); }
     }
   }
-  if (s.doors) {
+  let savedDoors = s.doors;
+  if (!s.stateVersion && savedDoors === 'ajar') savedDoors = 'open';   // migración
+  if (savedDoors) {
     const el = document.getElementById('door-state');
-    if (el) { el.value = s.doors; el.dispatchEvent(new Event('change')); }
+    if (el) { el.value = savedDoors; el.dispatchEvent(new Event('change')); }
   }
   if (Array.isArray(s.notes)) {
     notes = s.notes;
     renderNotes();
   }
-  if (s.paint) {
-    for (const [id, c] of Object.entries(s.paint)) {
-      const p = paintMeshes[id];
-      if (p) {
-        p.wall.color = c;
-        p.mesh.material.color.set(c);
-        p.mesh.visible = c.toLowerCase() !== '#f4f3ef';
-      }
+  if (s.paint && typeof s.paint === 'object') {
+    const p = { ...s.paint };
+    if (p.vestibulo && !p.pasillo) p.pasillo = p.vestibulo;   // migración
+    delete p.vestibulo;
+    for (const [id, c] of Object.entries(p)) {
+      if (typeof c === 'string') setPaintColor(id, c, false);
     }
     syncPaintInput();
   }

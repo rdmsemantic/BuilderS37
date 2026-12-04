@@ -4,6 +4,17 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Visor 3D — Calle Santutxu 37, 5º E (Bilbao)</title>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var force = q.get('movil');
+  var full = q.get('full');
+  var coarse = window.matchMedia('(pointer: coarse)').matches;
+  var small = Math.min(screen.width, screen.height) <= 900;
+  var mobile = force === '1' ? true : (full === '1' ? false : (coarse && small));
+  document.documentElement.classList.toggle('is-mobile', mobile);
+})();
+</script>
 <style>
   :root {
     --panel-bg: rgba(18, 20, 26, 0.82);
@@ -16,6 +27,12 @@
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; background: #14151a; }
   #app { position: fixed; inset: 0; }
   canvas { display: block; }
+
+  /* Versión móvil: sin minimapa ni instalaciones; panel sin blur */
+  html.is-mobile .desktop-only { display: none !important; }
+  html.is-mobile #hud { backdrop-filter: none; background: rgba(18, 20, 26, 0.94); }
+  .mobile-only { display: none; }
+  html.is-mobile .mobile-only { display: block; }
 
   #hud {
     position: fixed;
@@ -89,6 +106,14 @@
   select#door-state option, select#paint-room option { background: #1a1d24; color: var(--text); }
   select#paint-room { flex: 1; }
   #paint-color { width: 40px; height: 30px; border: 1px solid var(--panel-border); border-radius: 6px; background: none; padding: 0; cursor: pointer; }
+  #paint-reset {
+    flex: 0 0 auto; width: 30px; height: 30px; padding: 0;
+    border: 1px solid var(--panel-border); border-radius: 6px;
+    background: rgba(255,255,255,0.06); color: var(--text);
+    font-size: 15px; line-height: 1; cursor: pointer;
+  }
+  #paint-reset:hover { background: rgba(255,255,255,0.12); }
+  #paint-reset:focus { outline: none; border-color: var(--accent); }
 
   #measure-result {
     margin-top: 6px; padding: 8px 10px; border-radius: 7px;
@@ -193,7 +218,7 @@
   .note-del { background:rgba(226,87,76,0.18); border:1px solid rgba(226,87,76,0.4); color:#f0a49c; border-radius:6px; padding:6px 8px; font-size:11px; cursor:pointer; }
 
   #minimap {
-    position: fixed; right: 14px; bottom: 14px; width: 180px; height: 180px;
+    position: fixed; left: 14px; top: 14px; width: 180px; height: 180px;
     border-radius: 12px; border: 1px solid var(--panel-border);
     background: rgba(18,20,26,0.82); backdrop-filter: blur(8px);
     box-shadow: 0 8px 30px rgba(0,0,0,0.35); z-index: 20; cursor: pointer;
@@ -228,19 +253,22 @@
       </div>
 
       <div class="section">
-        <span class="label">Pared destacada</span>
+        <span class="label">Pared</span>
         <label style="display:flex; align-items:center; gap:8px;">
           <select id="paint-room">
             <option value="estudio">Estudio</option>
             <option value="hab2">Habitación 2</option>
-            <option value="dorm">Dormitorio</option>
             <option value="salita">Salita</option>
-            <option value="cocina">Cocina</option>
+            <option value="pasillo">Pasillo / Recibidor</option>
             <option value="bano">Baño</option>
-            <option value="vestibulo">Vestíbulo</option>
+            <option value="dorm">Dormitorio</option>
+            <option value="cocina">Cocina</option>
+            <option value="balcon">Balcón</option>
           </select>
-          <input type="color" id="paint-color" value="#f4f3ef" title="Color de la pared">
+          <input type="color" id="paint-color" value="#f4f3ef" title="Color de las paredes">
+          <button id="paint-reset" title="Restablecer color base" aria-label="Restablecer color base">↺</button>
         </label>
+        <div class="hint">Se aplica a todas las paredes de la estancia.</div>
       </div>
 
       <div class="section">
@@ -271,17 +299,19 @@
           <label class="toggle" title="Terraza (mobiliario)"><input type="checkbox" id="t-terraza" checked> Terraza</label>
           <label class="toggle" title="Anotaciones"><input type="checkbox" id="t-notas" checked> Notas</label>
           <label class="toggle" title="Mediciones"><input type="checkbox" id="t-mediciones"> Mediciones</label>
-          <label class="toggle" title="Instalaciones (enchufes, agua...)"><input type="checkbox" id="t-instalaciones" checked> Instalaciones</label>
-          <label class="toggle" title="Minimapa"><input type="checkbox" id="t-minimap" checked> Minimapa</label>
+          <label class="toggle desktop-only" title="Instalaciones (enchufes, agua...)"><input type="checkbox" id="t-instalaciones" checked> Instalaciones</label>
+          <label class="toggle desktop-only" title="Minimapa"><input type="checkbox" id="t-minimap" checked> Minimapa</label>
         </div>
+        <div class="hint mobile-only">Versión móvil: minimapa e instalaciones desactivados.</div>
         <label class="toggle sub-option" id="door-state-row">
           <span class="sub-option-label">Estado de puertas</span>
           <select id="door-state">
             <option value="closed">Cerradas</option>
-            <option value="ajar" selected">Entreabiertas</option>
-            <option value="open">Abiertas</option>
+            <option value="ajar">Entreabiertas</option>
+            <option value="open" selected>Abiertas</option>
           </select>
         </label>
+        <div class="hint">La puerta de entrada permanece siempre cerrada.</div>
       </div>
 
       <div class="section">
@@ -364,8 +394,6 @@
       <div id="notes-body"></div>
     </div>
   </div>
-
-  <canvas id="minimap" width="360" height="360" title="Minimapa · clic para ir a una estancia"></canvas>
 
   <script type="importmap">
   {
