@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // --- Versión móvil ligera ----------------------------------------------------
 // El script de <head> marca <html class="is-mobile">. En móvil no se
@@ -403,6 +404,10 @@ function buildWorld() {
   buildGuestRoom();
   buildSalita();
   if (!IS_MOBILE) buildInstallations();
+  if (IS_MOBILE) {
+    mergeStaticGroup(furnitureGroup, 'mobiliario');
+    mergeStaticGroup(terraceGroup, 'terraza');
+  }
   buildPaint();
   buildMedidas();
   setupCameraPresets();
@@ -1429,6 +1434,93 @@ function cyl(rTop, rBot, h, color, p, seg = 24) {
   m.castShadow = true; m.receiveShadow = true;
   furnitureGroup.add(m);
   return m;
+}
+
+// --- Optimización móvil: fusiona mallas estáticas por material ----------------
+// Reduce drásticamente los draw calls del mobiliario sin cambiar el aspecto.
+function mergeStaticGroup(group, label) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map();
+
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.visible || !o.geometry) return;
+    const mat = o.material;
+    if (!mat || Array.isArray(mat)) return;
+    if (mat.transparent || (mat.opacity != null && mat.opacity < 1)) return;
+
+    const attrs = Object.keys(o.geometry.attributes).sort().join(',');
+    const key = [
+      mat.type,
+      mat.color ? mat.color.getHexString() : '',
+      mat.roughness != null ? Math.round(mat.roughness * 5) / 5 : '',
+      mat.metalness != null ? Math.round(mat.metalness * 2) / 2 : '',
+      mat.emissive ? mat.emissive.getHexString() : '',
+      mat.emissiveIntensity != null ? mat.emissiveIntensity.toFixed(3) : '',
+      mat.map ? mat.map.uuid : '',
+      mat.bumpMap ? mat.bumpMap.uuid : '',
+      mat.normalMap ? mat.normalMap.uuid : '',
+      mat.roughnessMap ? mat.roughnessMap.uuid : '',
+      mat.metalnessMap ? mat.metalnessMap.uuid : '',
+      mat.emissiveMap ? mat.emissiveMap.uuid : '',
+      mat.side,
+      mat.flatShading ? 1 : 0,
+      mat.vertexColors ? 1 : 0,
+      mat.alphaTest || 0,
+      mat.depthWrite ? 1 : 0,
+      mat.depthTest ? 1 : 0,
+      o.castShadow ? 1 : 0,
+      o.receiveShadow ? 1 : 0,
+      o.renderOrder || 0,
+      attrs,
+    ].join('|');
+
+    let b = buckets.get(key);
+    if (!b) {
+      b = {
+        mat,
+        castShadow: o.castShadow,
+        receiveShadow: o.receiveShadow,
+        renderOrder: o.renderOrder || 0,
+        items: [],
+      };
+      buckets.set(key, b);
+    }
+    b.items.push(o);
+  });
+
+  let before = 0, after = 0, mergedGroups = 0, singles = 0, failed = 0;
+  for (const b of buckets.values()) {
+    before += b.items.length;
+    if (b.items.length < 2) { after += b.items.length; singles += b.items.length; continue; }
+
+    const geos = [];
+    for (const o of b.items) {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(o.matrixWorld);
+      g.applyMatrix4(inv);
+      geos.push(g);
+    }
+
+    const merged = mergeGeometries(geos, false);
+    if (!merged) {
+      for (const g of geos) g.dispose();
+      after += b.items.length;
+      failed += b.items.length;
+      continue;
+    }
+
+    for (const o of b.items) o.parent.remove(o);
+    const mesh = new THREE.Mesh(merged, b.mat);
+    mesh.castShadow = b.castShadow;
+    mesh.receiveShadow = b.receiveShadow;
+    mesh.renderOrder = b.renderOrder;
+    group.add(mesh);
+    for (const g of geos) g.dispose();
+    after += 1;
+    mergedGroups++;
+  }
+  console.info(`[móvil] ${label}: ${before} -> ${after} (fusionadas ${mergedGroups}, sueltas ${singles}, fallidas ${failed})`);
 }
 
 function buildFurniture() {
