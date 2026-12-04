@@ -2163,11 +2163,23 @@ const fiFmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 function fiShow(hit) {
   const b = hit.box, it = hit.item;
   fiName.textContent = it.name;
+  const bp = budget[it.name];
+  const price = bp && Number.isFinite(bp.price)
+    ? bp.price
+    : (BUDGET_PRICES[it.name] != null ? BUDGET_PRICES[it.name] : null);
+  const qty = bp && Number.isFinite(bp.qty)
+    ? bp.qty
+    : (BUDGET_QTY[it.name] != null ? BUDGET_QTY[it.name] : 1);
+  const priceLabel = qty > 1 ? 'Precio aproximado / ud.' : 'Precio aproximado';
+  const priceRow = price == null
+    ? `<div class="fi-row fi-price"><span>${priceLabel}</span><span class="fi-muted">No estimado</span></div>`
+    : `<div class="fi-row fi-price"><span>${priceLabel}</span><span>${money(price)}</span></div>`;
   fiBody.innerHTML =
     `<div class="fi-row"><span>Ancho</span><span>${fiFmt(b[1] - b[0])} cm</span></div>` +
     `<div class="fi-row"><span>Largo / fondo</span><span>${fiFmt(b[5] - b[4])} cm</span></div>` +
     `<div class="fi-row"><span>Alto</span><span>${fiFmt(b[3] - b[2])} cm</span></div>` +
     `<div class="fi-color"><span class="fi-swatch" style="background:${it.color}"></span>${it.colorName || it.color}</div>` +
+    priceRow +
     (it.note ? `<div class="fi-note">${it.note}</div>` : '');
   fiCard.classList.remove('hidden');
 }
@@ -2588,12 +2600,14 @@ const BUDGET_PRICES = {
   'Muebles bajos + encimera (norte)': 1800, 'Muebles bajos + encimera (este)': 1500,
   'Placa vitrocerámica': 350, 'Fregadero doble': 200, 'Lavadora': 450,
   'Frigorífico': 700, 'Columna horno + microondas': 650, 'Muebles altos (norte)': 900,
-  'Muebles altos (este)': 300, 'Campana extractora': 250, 'Freidora de aire': 80,
+  'Muebles altos (este)': 300, 'Campana extractora': 250, 'Termo eléctrico 75 L': 250,
+  'Freidora de aire': 80,
   'Cafetera Dolce Gusto': 90, 'Tostadora': 40, 'Mesa de cocina': 300, 'Silla de cocina': 60,
   'Mueble de almacenaje': 250, 'Mesa plegable': 120, 'Silla plegable': 60,
   'Maceta con planta': 25, 'Alfombra exterior': 40, 'Farolillo': 25, 'Aplique de pared': 40,
   'Cama canapé': 600, 'Cabecero': 150, 'Mesilla de noche': 90, 'Armario empotrado': 1200,
-  'Armario alto': 300, 'Cómoda': 250, 'Alfombra': 120, 'Radiador eléctrico': 150,
+  'Armario': 350, 'Mesilla': 70, 'Armario alto': 300, 'Cómoda': 250, 'Alfombra': 120,
+  'Radiador eléctrico': 150,
   'Aplique de lectura': 30, 'Plato de ducha': 250, 'Mampara de ducha': 300,
   'Columna de ducha': 100, 'Lavabo con mueble': 250, 'Espejo': 80, 'Inodoro': 200,
   'Mueble columna baño': 250, 'Toallero eléctrico': 100, 'Perchero': 40,
@@ -2891,7 +2905,7 @@ function currentState() {
     if (el) layers[id] = el.checked;
   }
   return {
-    stateVersion: 2,
+    stateVersion: 3,
     cam: camera.position.toArray().map((v) => Math.round(v * 10) / 10),
     tgt: controls.target.toArray().map((v) => Math.round(v * 10) / 10),
     layers,
@@ -2940,6 +2954,13 @@ function applyState(s) {
     for (const [k, v] of Object.entries(s.budget)) {
       if (v && typeof v === 'object') {
         budget[k] = { price: Number(v.price) || 0, qty: Number(v.qty) || 1 };
+      }
+    }
+    if (!s.stateVersion || s.stateVersion < 3) {
+      for (const name of ['Termo eléctrico 75 L', 'Armario', 'Mesilla']) {
+        if (budget[name] && budget[name].price === 0 && BUDGET_PRICES[name] != null) {
+          budget[name].price = BUDGET_PRICES[name];
+        }
       }
     }
     ensureBudget();
